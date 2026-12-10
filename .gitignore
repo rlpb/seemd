@@ -1,0 +1,20 @@
+# Produced by build.ps1 and package.ps1
+dist/
+release/
+web/vendor/
+build/obj/
+build/SeeMD.ico
+build/SeeMD-256.png
+
+# Fetched by build/fetch-deps.ps1
+build/deps/node_modules/
+build/deps/wv2/
+build/deps/wv2.zip
+
+# Settings of a copy run as portable from the source folder
+data/
+
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

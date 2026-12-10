@@ -1,0 +1,21 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+
+  # The libraries bundled into the program. Bumped together so a release is tested with the set it ships.
+  # The WebView2 SDK is not managed here: its version and SHA-256 are pinned in build/fetch-deps.ps1.
+  - package-ecosystem: npm
+    directory: "/build/deps"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "deps"
+    groups:
+      renderer:
+        patterns:
+          - "*"

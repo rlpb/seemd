@@ -1,0 +1,1 @@
+File di testo semplice: un link a un file che non è Markdown lo apre con il programma predefinito di Windows.

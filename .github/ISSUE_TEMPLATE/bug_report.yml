@@ -1,0 +1,65 @@
+name: Bug report
+description: Something renders wrong, behaves differently from the docs, or crashes
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. If a document can make SeeMD run code or reach the network
+        where it should not, please use the Security tab instead of this form.
+
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you got instead.
+      placeholder: |
+        1. Opened a document with a Mermaid flowchart
+        2. Switched to the dark theme
+        3. ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: sample
+    attributes:
+      label: Smallest Markdown that shows it
+      description: Paste it here, or attach the file. Pictures help for anything visual.
+      render: markdown
+
+  - type: input
+    id: version
+    attributes:
+      label: SeeMD version
+      description: Shown at the bottom of the … menu.
+      placeholder: "1.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+
+  - type: dropdown
+    id: copy
+    attributes:
+      label: How SeeMD is installed
+      options:
+        - Portable zip
+        - Built from source
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed personal content and paths I did not want to share from the sample and the pictures.
+          required: true

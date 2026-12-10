@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src * data: blob:; media-src *; font-src 'self' data:; connect-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SeeMD</title>
+<link rel="stylesheet" href="app.css">
+<script src="vendor/bundle.js"></script>
+<script src="app.js" defer></script>
+</head>
+<body class="empty">
+
+<div id="shade" aria-hidden="true"></div>
+
+<header id="bar">
+  <div class="caps glass tools">
+    <button class="ib" id="btn-edit" data-cmd="edit" title="Modifica (Ctrl+E)" aria-label="Modifica"><svg viewBox="0 0 16 16"><path d="M10.6 3.1l2.3 2.3-7.1 7.1-3 .7.7-3z"/><path d="M9.3 4.4l2.3 2.3"/></svg></button>
+    <button class="ib" data-cmd="find" title="Cerca nel documento (Ctrl+F)" aria-label="Cerca"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25l3.25 3.25"/></svg></button>
+    <button class="ib" data-cmd="toc" id="btn-toc" title="Sommario (Ctrl+B)" aria-label="Sommario"><svg viewBox="0 0 16 16"><path d="M6 4.5h7M6 8h7M6 11.5h7"/><path class="dot" d="M3 4.5h.01M3 8h.01M3 11.5h.01"/></svg></button>
+    <button class="ib" data-cmd="openSplit" title="Affianca un altro file (Ctrl+Maiusc+O)" aria-label="Affianca un file"><svg viewBox="0 0 16 16"><rect x="2.25" y="3" width="11.5" height="10" rx="2.25"/><path d="M8 3v10"/></svg></button>
+    <button class="ib aa" data-pop="appearance" title="Aspetto" aria-label="Aspetto"><span>Aa</span></button>
+    <button class="ib" data-pop="more" title="Altro" aria-label="Altro"><svg viewBox="0 0 16 16"><path class="dot" d="M3.5 8h.01M8 8h.01M12.5 8h.01"/></svg></button>
+  </div>
+
+  <div id="title" class="glass">
+    <button class="ib" id="btn-back" data-cmd="back" title="Indietro (Alt+←)" aria-label="Indietro"><svg viewBox="0 0 16 16"><path d="M9.75 3.75L5.5 8l4.25 4.25"/></svg></button>
+    <span id="title-name">SeeMD</span>
+    <span id="title-meta"></span>
+  </div>
+
+  <div class="caps glass wc">
+    <button class="ib" data-cmd="min" title="Riduci a icona" aria-label="Riduci a icona"><svg viewBox="0 0 16 16"><path d="M4 8h8"/></svg></button>
+    <button class="ib" id="btn-fs" data-cmd="fs" title="Schermo intero (F11)" aria-label="Schermo intero"></button>
+    <button class="ib wc-close" data-cmd="close" title="Chiudi" aria-label="Chiudi"><svg viewBox="0 0 16 16"><path d="M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5"/></svg></button>
+  </div>
+</header>
+
+<main id="panes"></main>
+
+<section id="welcome">
+  <div class="w-icon" aria-hidden="true"><span>#</span></div>
+  <h1>Apri un file Markdown</h1>
+  <p>Trascinalo in questa finestra, oppure sceglilo dal disco.</p>
+  <div class="w-actions">
+    <button class="primary" data-cmd="open" title="Ctrl+O">Apri file…</button>
+    <button class="secondary" data-cmd="newDoc" title="Ctrl+Maiusc+N">Nuovo documento…</button>
+  </div>
+  <div id="recent"></div>
+</section>
+
+<aside id="toc" class="glass" aria-label="Barra laterale" data-side="toc">
+  <div class="side-tabs seg">
+    <button data-side="toc" title="Titoli del documento">Sommario</button><button data-side="files" title="File Markdown nella cartella del documento">File</button>
+  </div>
+  <nav id="toc-list" aria-label="Sommario"></nav>
+  <nav id="file-list" aria-label="File della cartella"></nav>
+</aside>
+
+<div id="fn-pop" class="glass md" role="tooltip"></div>
+
+<div id="lightbox" class="overlay" role="dialog" aria-modal="true" aria-label="Immagine ingrandita">
+  <div id="lb-stage"></div>
+  <div class="lb-hint glass">Rotellina per ingrandire, trascina per spostare, Esc per chiudere</div>
+</div>
+
+<div id="find" class="glass" role="search">
+  <div class="find-row">
+    <svg viewBox="0 0 16 16" class="find-ic"><circle cx="7" cy="7" r="4.25"/><path d="M10.25 10.25l3.25 3.25"/></svg>
+    <input id="find-input" type="text" placeholder="Cerca" spellcheck="false" autocomplete="off">
+    <span id="find-count"></span>
+    <button class="ib" data-cmd="findPrev" title="Precedente (Maiusc+Invio)" aria-label="Precedente"><svg viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg></button>
+    <button class="ib" data-cmd="findNext" title="Successivo (Invio)" aria-label="Successivo"><svg viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+    <button class="ib" data-cmd="findClose" title="Chiudi (Esc)" aria-label="Chiudi ricerca"><svg viewBox="0 0 16 16"><path d="M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5"/></svg></button>
+  </div>
+  <div class="replace-row">
+    <svg viewBox="0 0 16 16" class="find-ic"><path d="M3 6h8.5l-2.5-2.5M13 10H4.5L7 12.5"/></svg>
+    <input id="replace-input" type="text" placeholder="Sostituisci con" spellcheck="false" autocomplete="off">
+    <button class="pill-btn" data-cmd="replaceOne" title="Sostituisci (Invio)">Sostituisci</button>
+    <button class="pill-btn" data-cmd="replaceAll" title="Sostituisci tutti (Ctrl+Invio)">Tutti</button>
+  </div>
+</div>
+
+<div id="pop-appearance" class="pop glass" role="dialog" aria-label="Aspetto">
+  <div class="pop-row themes">
+    <button data-theme="auto" title="Automatico"><i class="sw sw-auto"></i><span>Auto</span></button>
+    <button data-theme="light" title="Chiaro"><i class="sw sw-light"></i><span>Chiaro</span></button>
+    <button data-theme="sepia" title="Seppia"><i class="sw sw-sepia"></i><span>Seppia</span></button>
+    <button data-theme="dark" title="Scuro"><i class="sw sw-dark"></i><span>Scuro</span></button>
+  </div>
+  <div class="pop-row seg" data-pref="font">
+    <button data-val="sans">Sans</button><button data-val="serif" class="serif">Serif</button>
+  </div>
+  <div class="doc-view">
+    <div class="pop-row size">
+      <button class="step" data-cmd="smaller" title="Testo più piccolo (Ctrl+− o Ctrl+rotellina)" aria-label="Testo più piccolo"><span class="a-sm">A</span></button>
+      <span id="size-val">100%</span>
+      <button class="step" data-cmd="bigger" title="Testo più grande (Ctrl++ o Ctrl+rotellina)" aria-label="Testo più grande"><span class="a-lg">A</span></button>
+    </div>
+    <div class="pop-row seg" data-pref="width">
+      <button data-val="normal" title="Righe di circa 70 caratteri, la misura più comoda da leggere">Colonna</button><button data-val="wide" title="Colonna più larga">Ampia</button><button data-val="full" title="Il testo occupa tutta la finestra">Adatta</button>
+    </div>
+    <div class="scope">
+      <span id="scope-label"></span>
+      <div class="scope-actions">
+        <button id="btn-view-reset" data-cmd="viewReset" title="Torna ai valori predefiniti (Ctrl+0 per la sola dimensione)">Ripristina</button>
+        <button id="btn-view-all" data-cmd="viewAll" title="Usa questa dimensione e larghezza per tutti i documenti">Usa per tutti</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="pop-more" class="pop glass menu" role="menu">
+  <button data-cmd="find" data-ovf="find" data-need="doc" hidden><span>Cerca nel documento</span><kbd>Ctrl+F</kbd></button>
+  <button data-cmd="toc" data-ovf="toc" hidden><span>Sommario e file</span><kbd>Ctrl+B</kbd></button>
+  <button data-cmd="appearance" data-ovf="appearance" hidden><span>Aspetto…</span></button>
+  <hr id="more-ovf-sep" hidden>
+  <button data-cmd="open"><span>Apri file…</span><kbd>Ctrl+O</kbd></button>
+  <button data-cmd="openSplit"><span>Affianca un file…</span><kbd>Ctrl+Maiusc+O</kbd></button>
+  <button data-cmd="newWindow"><span>Nuova finestra</span><kbd>Ctrl+N</kbd></button>
+  <button data-cmd="newDoc"><span>Nuovo documento…</span><kbd>Ctrl+Maiusc+N</kbd></button>
+  <hr>
+  <button data-cmd="edit" data-need="doc" class="check"><span>Modifica</span><kbd>Ctrl+E</kbd><i class="tick"></i></button>
+  <button data-cmd="reload" data-need="doc"><span>Ricarica</span><kbd>F5</kbd></button>
+  <button data-cmd="reveal" data-need="doc"><span>Mostra in Esplora file</span></button>
+  <button data-cmd="copyPath" data-need="doc"><span>Copia percorso</span></button>
+  <button data-cmd="pdf" data-need="doc"><span>Esporta come PDF…</span></button>
+  <button data-cmd="print" data-need="doc"><span>Stampa…</span><kbd>Ctrl+P</kbd></button>
+  <button data-cmd="closeDoc" data-need="doc"><span>Chiudi documento</span><kbd>Ctrl+W</kbd></button>
+  <hr>
+  <button data-cmd="orient" data-need="split"><span>Ruota la disposizione</span><kbd>Ctrl+\</kbd></button>
+  <button data-cmd="equalize" data-need="split"><span>Pareggia le dimensioni</span></button>
+  <button data-cmd="merge"><span>Unisci tutte le finestre qui</span></button>
+  <hr>
+  <button data-cmd="shortcuts"><span>Scorciatoie da tastiera</span></button>
+  <button data-cmd="settings"><span>Impostazioni…</span></button>
+  <hr>
+  <button data-cmd="quit"><span>Esci da SeeMD</span></button>
+  <div class="menu-ver" id="app-ver"></div>
+</div>
+
+<div id="pop-settings" class="pop glass menu" role="menu" aria-label="Impostazioni">
+  <button data-cmd="language"><span>Lingua</span><kbd id="lang-cur"></kbd></button>
+  <button data-cmd="openMode"><span>All’apertura di un altro file</span><kbd id="open-cur"></kbd></button>
+  <button data-cmd="shadows" id="opt-shadows" class="check on" title="Ombre sotto barre e pannelli. Senza, l’aspetto è piatto e più leggero"><span>Ombre</span><i class="tick"></i></button>
+  <hr>
+  <button data-cmd="resident" id="opt-resident" class="check on" title="SeeMD resta in background dopo aver chiuso le finestre, con una finestra già pronta: i file si aprono subito"><span>Apertura istantanea</span><i class="tick"></i></button>
+  <button data-cmd="autostart" id="opt-autostart" class="check" title="SeeMD si prepara all’accensione del computer, così anche il primo file della giornata si apre subito"><span>Avvia con Windows</span><i class="tick"></i></button>
+</div>
+
+<div id="pop-lang" class="pop glass menu" role="menu" aria-label="Lingua">
+  <button data-lang="" class="check" title="Usa la lingua di Windows"><span>Lingua del sistema</span><i class="tick"></i></button>
+  <hr>
+  <div id="lang-list"></div>
+</div>
+
+<div id="pop-open" class="pop glass menu" role="menu" aria-label="All’apertura di un altro file">
+  <button data-openmode="" class="check"><span>Chiedi ogni volta</span><i class="tick"></i></button>
+  <hr>
+  <button data-openmode="split" class="check"><span>Affianca</span><i class="tick"></i></button>
+  <button data-openmode="window" class="check"><span>Nuova finestra</span><i class="tick"></i></button>
+  <button data-openmode="replace" class="check"><span>Sostituisci</span><i class="tick"></i></button>
+</div>
+
+<div id="pop-insert" class="pop glass menu" role="menu">
+  <div id="ins-ovf" class="ovf-items"></div>
+  <button data-ins="codeblock"><span>Blocco di codice</span></button>
+  <button data-ins="table"><span>Tabella</span></button>
+  <button data-ins="math"><span>Formula nel testo</span><kbd>$ … $</kbd></button>
+  <button data-ins="mathblock"><span>Formula a blocco</span><kbd>$$ … $$</kbd></button>
+  <button data-ins="file"><span>Immagine o file…</span></button>
+  <hr>
+  <button data-ins="alert"><span>Riquadro di nota</span></button>
+  <button data-ins="footnote"><span>Nota a piè di pagina</span></button>
+  <button data-ins="hr"><span>Linea di separazione</span></button>
+  <button data-ins="toc"><span>Sommario</span></button>
+  <button data-ins="date"><span>Data di oggi</span></button>
+</div>
+
+<div id="pop-save" class="pop glass menu" role="menu">
+  <button data-cmd="saveNow"><span>Salva ora</span><kbd>Ctrl+S</kbd></button>
+  <button data-cmd="autosave" id="autosave" class="check"><span>Salvataggio automatico</span><i class="tick"></i></button>
+  <hr>
+  <button data-cmd="revert" data-need="dirty"><span>Annulla le modifiche non salvate</span></button>
+</div>
+
+<div id="ask" class="overlay" role="dialog" aria-modal="true" aria-labelledby="ask-title">
+  <div class="sheet glass">
+    <div class="sheet-title" id="ask-title"></div>
+    <div class="choices">
+      <button data-mode="split"><svg viewBox="0 0 48 36"><rect class="fill" x="25.5" y="8" width="15" height="20" rx="3"/><rect x="7.5" y="8" width="15" height="20" rx="3"/><rect x="25.5" y="8" width="15" height="20" rx="3"/><path class="ln" d="M11.5 14.5h7M11.5 18.5h7M11.5 22.5h4M29.5 14.5h7M29.5 18.5h7M29.5 22.5h4"/></svg><span>Affianca</span><small>Nella stessa finestra</small></button>
+      <button data-mode="window"><svg viewBox="0 0 48 36"><rect class="fill" x="9" y="10" width="15" height="20" rx="3"/><rect x="9" y="10" width="15" height="20" rx="3"/><path class="ln" d="M13 16.5h7M13 20.5h7M13 24.5h4"/><path d="M30.5 6H38v7.5M38 6L28 16"/></svg><span>Nuova finestra</span><small>Separata</small></button>
+      <button data-mode="replace"><svg viewBox="0 0 48 36"><rect x="11" y="6" width="15" height="20" rx="3" stroke-dasharray="2.6 2.6" opacity=".7"/><rect class="cover" x="22" y="10" width="15" height="20" rx="3"/><rect class="fill" x="22" y="10" width="15" height="20" rx="3"/><rect x="22" y="10" width="15" height="20" rx="3"/><path class="ln" d="M26 16.5h7M26 20.5h7M26 24.5h4"/></svg><span>Sostituisci</span><small>Al posto di quello aperto</small></button>
+    </div>
+  </div>
+</div>
+
+<div id="confirm" class="overlay" role="alertdialog" aria-modal="true" aria-labelledby="cf-title">
+  <div class="sheet glass">
+    <div class="sheet-title" id="cf-title"></div>
+    <p class="sheet-text" id="cf-text"></p>
+    <div class="cf-actions" id="cf-actions"></div>
+  </div>
+</div>
+
+<div id="keys" class="overlay" role="dialog" aria-modal="true" aria-label="Scorciatoie da tastiera">
+  <div class="sheet glass keys">
+    <button class="ib sheet-close" data-cmd="closeKeys" title="Chiudi (Esc)" aria-label="Chiudi"><svg viewBox="0 0 16 16"><path d="M4.75 4.75l6.5 6.5M11.25 4.75l-6.5 6.5"/></svg></button>
+    <div class="sheet-title">Scorciatoie da tastiera</div>
+    <div class="keys-cols">
+      <dl>
+        <dt>Ctrl+O</dt><dd>Apri file</dd>
+        <dt>Ctrl+Maiusc+O</dt><dd>Affianca un file</dd>
+        <dt>Ctrl+N</dt><dd>Nuova finestra</dd>
+        <dt>Ctrl+W</dt><dd>Chiudi documento</dd>
+        <dt>Ctrl+F</dt><dd>Cerca</dd>
+        <dt>Ctrl+G</dt><dd>Risultato successivo</dd>
+        <dt>Ctrl+B</dt><dd>Sommario</dd>
+        <dt>Ctrl++ / Ctrl+− / Ctrl+0</dt><dd>Dimensione del testo di questo documento</dd>
+        <dt>Ctrl+rotellina</dt><dd>Dimensione del documento sotto il puntatore</dd>
+        <dt>Ctrl+1…6</dt><dd>Passa a un documento</dd>
+        <dt>Ctrl+\</dt><dd>Ruota la disposizione</dd>
+        <dt>Ctrl+clic su link</dt><dd>Apri affiancato</dd>
+        <dt>Maiusc+clic su link</dt><dd>Apri in una nuova finestra</dd>
+        <dt>Alt+←</dt><dd>Indietro</dd>
+        <dt>F5</dt><dd>Ricarica</dd>
+        <dt>F11</dt><dd>Schermo intero</dd>
+        <dt>Ctrl+P</dt><dd>Stampa</dd>
+        <dt>Clic su un’immagine</dt><dd>La ingrandisce</dd>
+        <dt>Tasto destro</dt><dd>Azioni su link, immagini e documento</dd>
+      </dl>
+      <dl>
+        <dt>Ctrl+Maiusc+N</dt><dd>Nuovo documento</dd>
+        <dt>Ctrl+E</dt><dd>Modifica / fine modifica</dd>
+        <dt>Ctrl+S</dt><dd>Salva</dd>
+        <dt>Ctrl+B / Ctrl+I</dt><dd>Grassetto / corsivo</dd>
+        <dt>Ctrl+Maiusc+X</dt><dd>Barrato</dd>
+        <dt>Ctrl+Maiusc+C</dt><dd>Codice in linea</dd>
+        <dt>Ctrl+K</dt><dd>Link</dd>
+        <dt>Ctrl+1…6 / Ctrl+0</dt><dd>Titolo / testo normale</dd>
+        <dt>Ctrl+Maiusc+8 / 7 / 9</dt><dd>Elenco puntato / numerato / attività</dd>
+        <dt>Ctrl+Maiusc+.</dt><dd>Citazione</dd>
+        <dt>Ctrl+Invio</dt><dd>Spunta l’attività</dd>
+        <dt>Tab / Maiusc+Tab</dt><dd>Rientra; in una tabella: cella successiva / precedente</dd>
+        <dt>Invio in una tabella</dt><dd>Nuova riga</dd>
+        <dt>Ctrl+Maiusc+V</dt><dd>Incolla come testo semplice</dd>
+        <dt>Alt+↑ / Alt+↓</dt><dd>Sposta le righe</dd>
+        <dt>Ctrl+H</dt><dd>Cerca e sostituisci</dd>
+        <dt>Ctrl+V di un’immagine</dt><dd>La salva accanto al file</dd>
+        <dt>Doppio clic sull’anteprima</dt><dd>Va alla riga nel testo</dd>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<div id="drop" class="overlay">
+  <div class="dz-row">
+    <div class="dz glass" data-mode="insert"><b>Inserisci nel testo</b><small>Come link o immagine</small></div>
+    <div class="dz glass" data-mode="replace"><b>Apri qui</b><small>Al posto del documento</small></div>
+    <div class="dz glass" data-mode="split"><b>Affianca</b><small>Nella stessa finestra</small></div>
+    <div class="dz glass" data-mode="window"><b>Nuova finestra</b><small>Separata</small></div>
+  </div>
+</div>
+
+<div id="status" class="glass"></div>
+<div id="toast" class="glass" role="status" aria-live="polite"></div>
+
+<div class="edge" data-edge="t"></div><div class="edge" data-edge="b"></div>
+<div class="edge" data-edge="l"></div><div class="edge" data-edge="r"></div>
+<div class="edge" data-edge="tl"></div><div class="edge" data-edge="tr"></div>
+<div class="edge" data-edge="bl"></div><div class="edge" data-edge="br"></div>
+</body>
+</html>

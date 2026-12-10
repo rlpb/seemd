@@ -1,0 +1,8 @@
+# Normalise text to LF in the repository. The compiler, Node and Windows PowerShell 5.1 all read LF; scripts with
+# accented text keep their UTF-8 byte order mark, which PowerShell 5.1 needs (see CONTRIBUTING.md).
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.ico binary
+*.zip binary

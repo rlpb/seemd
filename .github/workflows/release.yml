@@ -1,0 +1,99 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to package"
+        required: true
+
+# Read-only by default. Only the job that publishes is granted more, below.
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+
+concurrency:
+  group: release-${{ github.event.inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  # The same scans the push workflow runs, on the commit about to be published. A gate that publishes has to clear the
+  # bar the gate that does not already clears, or the bar is decorative.
+  guards:
+    uses: ./.github/workflows/guards.yml
+    with:
+      ref: ${{ github.event.inputs.tag || github.ref_name }}
+      # Same exclusions as ci.yml, for the same reason.
+      language-excludes: "--exclude-dir=src --exclude-dir=tests --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"
+
+  package:
+    name: build, test and publish
+    needs: guards
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      # For the build-provenance attestation on the zip.
+      id-token: write
+      attestations: write
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: build/deps/package-lock.json
+
+      # A tag that disagrees with VERSION publishes a program that reports one version and is downloaded as another.
+      - name: Tag matches VERSION
+        run: |
+          $declared = 'v' + (Get-Content VERSION -TotalCount 1).Trim()
+          if ($declared -ne $env:TAG) { Write-Output "::error::VERSION says $declared but the tag is $env:TAG"; exit 1 }
+          Write-Output "$declared matches the tag"
+
+      - name: Fetch the pinned dependencies
+        run: .\build\fetch-deps.ps1
+
+      - name: Every interface text is translated
+        run: node build\i18n.js --strict
+
+      # Builds, then packs the portable zip and SHA256SUMS.txt. The installer (src/Setup.cs) is left out until it has
+      # been tested: see CHANGELOG.md.
+      - name: Build and package
+        run: .\package.ps1 -PortableOnly
+
+      # The zip is published only if the program inside it passes the smoke test.
+      - name: Smoke test
+        run: .\tests\smoke.ps1
+
+      - name: Attest where the zip was built
+        uses: actions/attest@v4
+        with:
+          subject-path: release/*.zip
+
+      # A release made from the website fires this same tag event, so the workflow attaches to an existing release
+      # instead of failing on it.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # gh writes "release not found" to stderr, which Windows PowerShell 5.1 turns into a terminating error
+          # under the runner's default 'stop'. The exit code is what is checked here.
+          $ErrorActionPreference = 'Continue'
+          $files = @(Get-ChildItem release -File | Where-Object { $_.Name -match '\.zip$' -or $_.Name -eq 'SHA256SUMS.txt' } | ForEach-Object { $_.FullName })
+          gh release view $env:TAG *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $env:TAG @files --clobber
+          } else {
+            $notes = "See [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:TAG/CHANGELOG.md). Windows 10 (1809+) and 11, 64-bit: unzip and run SeeMD.exe."
+            gh release create $env:TAG @files --title "SeeMD $($env:TAG.TrimStart('v'))" --notes $notes
+          }
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
