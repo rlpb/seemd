@@ -6,7 +6,7 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-## [1.0.0] - 2026-12-10
+## [1.0.0] - 2026-12-13
 
 First public release.
 
@@ -18,13 +18,14 @@ First public release.
 - Several documents in one window, arranged by dragging, and one running instance that asks where a new file goes.
 - Source editor with live preview, formatting bar, smart lists, table navigation, pasted images and pasted web, Word
   or Excel content converted to Markdown, autosave that keeps encoding and line endings. Export as PDF.
-- Per-file zoom and column width, light, dark and automatic themes, 16 interface languages switchable without a
+- Per-file zoom and column width, light, sepia, dark and automatic themes, 16 interface languages switchable without a
   restart, optional resident mode ("Instant opening").
 - Document safety: sanitized HTML, no network shares unless the document came from one, an allowlist of file types a
   link may open, no navigation away from the program.
 - `tests/smoke.ps1`, a test with a verdict that starts the built program, checks the samples, KaTeX, Mermaid and the
   safety rules on a hostile document, and runs in CI and before every release.
 - `build/fetch-deps.ps1`, which fetches the locked npm packages and the WebView2 SDK, checked against a pinned SHA-256.
+- `docs/tour.md`, the short document shown in the README pictures.
 - Portable zip with `SHA256SUMS.txt` and a build-provenance attestation, built by the release workflow.
 
 ### Security
