@@ -19,3 +19,8 @@ updates:
       renderer:
         patterns:
           - "*"
+    # A major version can move files or change the API the page relies on (markdown-it 15 no longer ships
+    # dist/markdown-it.min.js), so those are ported by hand rather than proposed here.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
