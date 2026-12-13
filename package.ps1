@@ -19,7 +19,7 @@ $obj = Join-Path $root 'build\obj'
 New-Item -ItemType Directory -Force $release, $obj | Out-Null
 $name = "SeeMD-$version-windows-x64"
 $utf8 = New-Object Text.UTF8Encoding($false)
-Add-Type -AssemblyName System.IO.Compression.FileSystem
+Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
 
 # Every archive holds one folder, "SeeMD", so unpacking never scatters files.
 function New-Stage {
@@ -31,9 +31,21 @@ function New-Stage {
     if (Test-Path "$stage\SeeMD\data") { Remove-Item "$stage\SeeMD\data" -Recurse -Force }
     return $stage
 }
+# Entries are added one by one so their names use "/", as the zip format requires: ZipFile.CreateFromDirectory
+# under Windows PowerShell writes "\", which other unzip tools turn into file names with backslashes in them.
 function Save-Zip([string]$stage, [string]$zip) {
     if (Test-Path $zip) { Remove-Item $zip -Force }
-    [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [IO.Compression.CompressionLevel]::Optimal, $false)
+    $base = (Resolve-Path $stage).Path.TrimEnd('\') + '\'
+    $archive = [IO.Compression.ZipFile]::Open($zip, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($dir in Get-ChildItem $stage -Recurse -Directory | Where-Object { -not (Get-ChildItem $_.FullName -Force) }) {
+            [void]$archive.CreateEntry($dir.FullName.Substring($base.Length).Replace('\', '/') + '/')
+        }
+        foreach ($file in Get-ChildItem $stage -Recurse -File) {
+            $name = $file.FullName.Substring($base.Length).Replace('\', '/')
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, $name, [IO.Compression.CompressionLevel]::Optimal)
+        }
+    } finally { $archive.Dispose() }
     Remove-Item $stage -Recurse -Force
 }
 

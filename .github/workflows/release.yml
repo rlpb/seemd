@@ -70,6 +70,20 @@ jobs:
       - name: Build and package
         run: .\package.ps1 -PortableOnly
 
+      # The zip format wants "/" in entry names; with "\" other unzip tools make files named "SeeMD\web\app.js".
+      - name: The zip is well formed
+        run: |
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = Get-Item release\*-portable.zip
+          $archive = [IO.Compression.ZipFile]::OpenRead($zip.FullName)
+          try { $names = @($archive.Entries | ForEach-Object { $_.FullName }) } finally { $archive.Dispose() }
+          $bad = @($names | Where-Object { $_.Contains('\') })
+          if ($bad.Count) { Write-Output "::error::entry names with a backslash, such as $($bad[0])"; exit 1 }
+          foreach ($need in 'SeeMD/SeeMD.exe', 'SeeMD/WebView2Loader.dll', 'SeeMD/data/README.txt') {
+            if ($names -notcontains $need) { Write-Output "::error::$need is missing from the zip"; exit 1 }
+          }
+          Write-Output "$($names.Count) entries, all with forward slashes"
+
       # The zip is published only if the program inside it passes the smoke test.
       - name: Smoke test
         run: .\tests\smoke.ps1
