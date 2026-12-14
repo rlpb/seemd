@@ -32,17 +32,19 @@ body:
     attributes:
       label: SeeMD version
       description: Shown at the bottom of the … menu.
-      placeholder: "1.0.0"
+      placeholder: "1.1.0"
     validations:
       required: true
 
   - type: dropdown
     id: os
     attributes:
-      label: Windows version
+      label: System
       options:
         - Windows 11
         - Windows 10
+        - macOS
+        - Linux (say which distribution below)
     validations:
       required: true
 
@@ -51,7 +53,12 @@ body:
     attributes:
       label: How SeeMD is installed
       options:
-        - Portable zip
+        - Windows installer
+        - Windows portable zip
+        - macOS .dmg
+        - Linux AppImage
+        - Linux .deb
+        - Linux .rpm
         - Built from source
     validations:
       required: true

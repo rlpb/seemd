@@ -28,20 +28,36 @@ jobs:
     with:
       ref: ${{ github.event.inputs.tag || github.ref_name }}
       # Same exclusions as ci.yml, for the same reason.
-      language-excludes: "--exclude-dir=src --exclude-dir=tests --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"
+      language-excludes: "--exclude-dir=src --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"
 
-  package:
-    name: build, test and publish
+  # Each system builds on its own kind of machine, so the smoke test runs the very program that is published.
+  build:
+    name: build and test (${{ matrix.system }})
     needs: guards
-    runs-on: windows-latest
-    permissions:
-      contents: write
-      # For the build-provenance attestation on the zip.
-      id-token: write
-      attestations: write
-    defaults:
-      run:
-        shell: powershell
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - system: windows-x64
+            os: windows-latest
+            program: src-tauri/target/release/SeeMD.exe
+          - system: windows-arm64
+            os: windows-11-arm
+            program: src-tauri/target/release/SeeMD.exe
+          # One program for Apple silicon and Intel Macs.
+          - system: macos-universal
+            os: macos-latest
+            target: universal-apple-darwin
+            rust-targets: aarch64-apple-darwin,x86_64-apple-darwin
+            program: src-tauri/target/universal-apple-darwin/release/seemd
+          # Built on the oldest supported Ubuntu, so the packages run on it and on everything newer.
+          - system: linux-x86_64
+            os: ubuntu-22.04
+            program: src-tauri/target/release/seemd
+          - system: linux-aarch64
+            os: ubuntu-22.04-arm
+            program: src-tauri/target/release/seemd
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,28 +66,55 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: build/deps/package-lock.json
+          cache-dependency-path: |
+            package-lock.json
+            build/deps/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-targets }}
 
       # A tag that disagrees with VERSION publishes a program that reports one version and is downloaded as another.
       - name: Tag matches VERSION
+        shell: bash
         run: |
-          $declared = 'v' + (Get-Content VERSION -TotalCount 1).Trim()
-          if ($declared -ne $env:TAG) { Write-Output "::error::VERSION says $declared but the tag is $env:TAG"; exit 1 }
-          Write-Output "$declared matches the tag"
+          declared="v$(head -n1 VERSION | tr -d '\r ')"
+          if [ "$declared" != "$TAG" ]; then echo "::error::VERSION says $declared but the tag is $TAG"; exit 1; fi
+          echo "$declared matches the tag"
 
-      - name: Fetch the pinned dependencies
-        run: .\build\fetch-deps.ps1
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf xdg-utils file xvfb
 
-      - name: Every interface text is translated
-        run: node build\i18n.js --strict
+      - name: Build tools, as locked
+        run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # Builds, then packs the portable zip and SHA256SUMS.txt. The installer (src/Setup.cs) is left out until it has
-      # been tested: see CHANGELOG.md.
-      - name: Build and package
-        run: .\package.ps1 -PortableOnly
+      - name: Build the page
+        run: node build/build-web.js --strict
 
-      # The zip format wants "/" in entry names; with "\" other unzip tools make files named "SeeMD\web\app.js".
-      - name: The zip is well formed
+      - name: Build and bundle
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.target }}" ]; then npx tauri build --ci --target "${{ matrix.target }}"; else npx tauri build --ci; fi
+
+      # Published only if the program inside passes the smoke test.
+      - name: Smoke test
+        if: runner.os != 'Linux'
+        run: node tests/smoke.js ${{ matrix.program }}
+      - name: Smoke test (virtual display)
+        if: runner.os == 'Linux'
+        env:
+          WEBKIT_DISABLE_DMABUF_RENDERER: 1
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" node tests/smoke.js ${{ matrix.program }}
+
+      - name: Package
+        run: node build/package.js ${{ matrix.system }}
+
+      # The zip format wants "/" in entry names; with "\" other unzip tools make files named "SeeMD\data\README.txt".
+      - name: The portable zip is well formed
+        if: runner.os == 'Windows'
+        shell: pwsh
         run: |
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $zip = Get-Item release\*-portable.zip
@@ -79,35 +122,56 @@ jobs:
           try { $names = @($archive.Entries | ForEach-Object { $_.FullName }) } finally { $archive.Dispose() }
           $bad = @($names | Where-Object { $_.Contains('\') })
           if ($bad.Count) { Write-Output "::error::entry names with a backslash, such as $($bad[0])"; exit 1 }
-          foreach ($need in 'SeeMD/SeeMD.exe', 'SeeMD/WebView2Loader.dll', 'SeeMD/data/README.txt') {
+          foreach ($need in 'SeeMD/SeeMD.exe', 'SeeMD/data/README.txt', 'SeeMD/README.txt', 'SeeMD/THIRD-PARTY-NOTICES.txt') {
             if ($names -notcontains $need) { Write-Output "::error::$need is missing from the zip"; exit 1 }
           }
           Write-Output "$($names.Count) entries, all with forward slashes"
 
-      # The zip is published only if the program inside it passes the smoke test.
-      - name: Smoke test
-        run: .\tests\smoke.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.system }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 7
 
-      - name: Attest where the zip was built
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      # For the build-provenance attestation on every download.
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: release-*
+          path: release
+          merge-multiple: true
+
+      - name: Checksums
+        working-directory: release
+        run: |
+          sha256sum * > ../SHA256SUMS.txt
+          mv ../SHA256SUMS.txt .
+          cat SHA256SUMS.txt
+
+      - name: Attest where each download was built
         uses: actions/attest@v4
         with:
-          subject-path: release/*.zip
+          subject-path: release/*
 
       # A release made from the website fires this same tag event, so the workflow attaches to an existing release
       # instead of failing on it.
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
-          # gh writes "release not found" to stderr, which Windows PowerShell 5.1 turns into a terminating error
-          # under the runner's default 'stop'. The exit code is what is checked here.
-          $ErrorActionPreference = 'Continue'
-          $files = @(Get-ChildItem release -File | Where-Object { $_.Name -match '\.zip$' -or $_.Name -eq 'SHA256SUMS.txt' } | ForEach-Object { $_.FullName })
-          gh release view $env:TAG *> $null
-          if ($LASTEXITCODE -eq 0) {
-            gh release upload $env:TAG @files --clobber
-          } else {
-            $notes = "See [CHANGELOG.md](https://github.com/$env:GITHUB_REPOSITORY/blob/$env:TAG/CHANGELOG.md). Windows 10 (1809+) and 11, 64-bit: unzip and run SeeMD.exe."
-            gh release create $env:TAG @files --title "SeeMD $($env:TAG.TrimStart('v'))" --notes $notes
-          }
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
+            gh release upload "$TAG" release/* --repo "$REPO" --clobber
+          else
+            notes="Downloads for Windows, macOS and Linux: see [Download](https://github.com/$REPO#download) for which file to pick. What changed: [CHANGELOG.md](https://github.com/$REPO/blob/$TAG/CHANGELOG.md)."
+            gh release create "$TAG" release/* --repo "$REPO" --title "SeeMD ${TAG#v}" --notes "$notes"
+          fi

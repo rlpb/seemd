@@ -15,47 +15,71 @@ concurrency:
 
 jobs:
   build:
-    name: build and smoke test (Windows)
-    runs-on: windows-latest
-    # Windows PowerShell 5.1, which is what the build scripts are written for and what every Windows ships.
-    defaults:
-      run:
-        shell: powershell
+    name: build and smoke test (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            program: src-tauri/target/release/SeeMD.exe
+          - name: macOS
+            os: macos-latest
+            program: src-tauri/target/release/seemd
+          - name: Linux
+            # The oldest supported Ubuntu: what is built here runs on it and on everything newer.
+            os: ubuntu-22.04
+            program: src-tauri/target/release/seemd
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: build/deps/package-lock.json
-
-      # The npm packages exactly as locked, and the WebView2 SDK checked against its pinned SHA-256.
-      - name: Fetch the pinned dependencies
-        run: .\build\fetch-deps.ps1
-
-      # Everything in build/deps is bundled into the program, so all of it counts, not just a runtime subset.
-      - name: Audit the dependencies
-        working-directory: build/deps
-        run: npm audit --audit-level=high
-
-      - name: Every interface text is translated
-        run: node build\i18n.js --strict
-
-      - name: Build
-        run: .\build.ps1
-
-      # Starts the real program, opens the samples and a hostile document, and fails on any broken check.
-      # The other scripts in tests/ print observations for a person to read and are not run here.
-      - name: Smoke test
-        run: .\tests\smoke.ps1 -Shots "$env:RUNNER_TEMP\shots"
-
-      - uses: actions/upload-artifact@v7
-        if: always()
+          cache-dependency-path: |
+            package-lock.json
+            build/deps/package-lock.json
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
         with:
-          name: smoke-test-windows
-          path: ${{ runner.temp }}/shots
-          if-no-files-found: ignore
-          retention-days: 14
+          workspaces: src-tauri
+
+      - name: System libraries (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev xvfb
+
+      - name: Build tools, as locked
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # Everything in build/deps is bundled into the page, so all of it counts, not just a runtime subset.
+      - name: Audit the page's libraries
+        if: runner.os == 'Linux'
+        working-directory: build/deps
+        run: npm ci --ignore-scripts --no-audit --no-fund && npm audit --audit-level=high
+
+      # The page, with every interface text translated (fails otherwise), and the licence notices.
+      - name: Build the page
+        run: node build/build-web.js --strict
+
+      - name: Unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml --locked
+
+      - name: Build the program
+        run: npx tauri build --no-bundle --ci
+
+      # Starts the real program, opens the samples and a hostile document, edits and saves, and fails on any broken check.
+      - name: Smoke test
+        if: runner.os != 'Linux'
+        run: node tests/smoke.js ${{ matrix.program }}
+      - name: Smoke test (virtual display)
+        if: runner.os == 'Linux'
+        env:
+          # no GPU on the runner: WebKitGTK draws in software
+          WEBKIT_DISABLE_DMABUF_RENDERER: 1
+        run: xvfb-run -a -s "-screen 0 1600x1000x24" node tests/smoke.js ${{ matrix.program }}
 
   # The scans that every repository of mine runs, kept in one callable file so that improving one of them is a single
   # edit copied across all of them. release.yml calls the same one.
@@ -63,5 +87,6 @@ jobs:
     uses: ./.github/workflows/guards.yml
     with:
       # The interface is written in Italian in the code and translated from there (see CONTRIBUTING.md), so Italian
-      # text is part of the program: the host, the page, the tool that collects its texts, the tests that read them, and the sample documents.
-      language-excludes: "--exclude-dir=src --exclude-dir=tests --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"
+      # text is part of the program: the host (src-tauri/src), the page, the tool that collects its texts, and the
+      # sample documents.
+      language-excludes: "--exclude-dir=src --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"

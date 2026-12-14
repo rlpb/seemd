@@ -7,8 +7,7 @@ updates:
     commit-message:
       prefix: "ci"
 
-  # The libraries bundled into the program. Bumped together so a release is tested with the set it ships.
-  # The WebView2 SDK is not managed here: its version and SHA-256 are pinned in build/fetch-deps.ps1.
+  # The libraries bundled into the page. Bumped together so a release is tested with the set it ships.
   - package-ecosystem: npm
     directory: "/build/deps"
     schedule:
@@ -21,6 +20,29 @@ updates:
           - "*"
     # A major version can move files or change the API the page relies on (markdown-it 15 no longer ships
     # dist/markdown-it.min.js), so those are ported by hand rather than proposed here.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
+
+  # The build tools (the Tauri command line).
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "build"
+
+  # The program's Rust crates, bumped together for the same reason as the page's libraries.
+  - package-ecosystem: cargo
+    directory: "/src-tauri"
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "deps"
+    groups:
+      program:
+        patterns:
+          - "*"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
