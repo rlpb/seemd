@@ -1,0 +1,111 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "SeeMD",
+  "mainBinaryName": "seemd",
+  "identifier": "io.github.rlpb.seemd",
+  "build": {
+    "frontendDist": "../dist/web",
+    "beforeBuildCommand": "node build/build-web.js",
+    "beforeDevCommand": "node build/build-web.js"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis",
+      "dmg",
+      "app",
+      "appimage",
+      "deb",
+      "rpm"
+    ],
+    "publisher": "rlpb",
+    "copyright": "Copyright 2026 rlpb",
+    "license": "Apache-2.0",
+    "licenseFile": "../LICENSE",
+    "homepage": "https://github.com/rlpb/seemd",
+    "category": "Productivity",
+    "shortDescription": "A small, fast Markdown reader and editor",
+    "longDescription": "SeeMD opens Markdown files in an instant and shows them as clean, readable pages: tables, footnotes, maths, diagrams and code. A click switches to editing, with a live preview.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "resources": {
+      "../dist/THIRD-PARTY-NOTICES.txt": "THIRD-PARTY-NOTICES.txt"
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "md",
+          "markdown",
+          "mdown",
+          "mkd",
+          "mkdn",
+          "mdwn",
+          "mdtxt",
+          "mdtext",
+          "rmd"
+        ],
+        "name": "Markdown document",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "displayLanguageSelector": false,
+        "languages": [
+          "English",
+          "Italian",
+          "German",
+          "French",
+          "Spanish",
+          "Portuguese",
+          "Dutch",
+          "Polish",
+          "Turkish",
+          "Russian",
+          "Arabic",
+          "Japanese",
+          "Korean",
+          "SimpChinese",
+          "TradChinese"
+        ]
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    },
+    "macOS": {
+      "minimumSystemVersion": "11.0",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "section": "text",
+        "depends": []
+      },
+      "rpm": {
+        "release": "1"
+      },
+      "appimage": {
+        "bundleMediaFramework": false
+      }
+    }
+  }
+}

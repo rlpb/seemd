@@ -38,8 +38,11 @@ for (const block of [/const CALLOUT = \{[\s\S]*?\n\};/, /const FMT_LABEL = \{[^\
   if (!b) throw new Error('table not found in app.js: ' + block);
   for (const m of b[0].matchAll(/'((?:[^'\\]|\\.)*)'/g)) if (/^[\p{Lu}].*\p{Ll}/u.test(m[1])) add(unquote(m[1]), 'app.js table');
 }
-// 3. the host and the installer
-for (const f of ['SeeMD.cs', 'Setup.cs']) for (const m of read('src/' + f).matchAll(/L\.T\("((?:[^"\\]|\\.)*)"/g)) add(unquote(m[1]), f);
+// 3. the host: tr("…") and trf("…", …) in src-tauri/src
+const hostDir = path.join(root, 'src-tauri', 'src');
+for (const f of fs.readdirSync(hostDir).filter(f => f.endsWith('.rs'))) {
+  for (const m of read(path.join('src-tauri', 'src', f)).matchAll(/\btrf?\("((?:[^"\\]|\\.)*)"/g)) add(unquote(m[1]), f);
+}
 
 // Not texts: names of languages and of programming languages, file names, code.
 const NOT_TEXT = /^(SeeMD|Markdown|Aa|PDF|Sans|Serif)$|^(?:Ctrl|Alt|Esc|Tab|F\d+|[\d\s+\/\\.…←↑↓−]|[A-Z](?![a-z]))+$|^L’elenco dei file è disponibile nell’app\.$/;

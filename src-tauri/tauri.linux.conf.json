@@ -1,0 +1,15 @@
+{
+  "productName": "seemd",
+  "bundle": {
+    "linux": {
+      "deb": {
+        "section": "text",
+        "desktopTemplate": "linux/seemd.desktop"
+      },
+      "rpm": {
+        "release": "1",
+        "desktopTemplate": "linux/seemd.desktop"
+      }
+    }
+  }
+}

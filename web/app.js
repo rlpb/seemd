@@ -1,11 +1,19 @@
-/* SeeMD - renderer, editor and window UI. Runs inside WebView2; falls back to a mock host in a plain browser. */
+/* SeeMD - renderer, editor and window UI. Runs inside the app's web view; falls back to a mock host in a plain browser. */
 'use strict';
 (function () {
 performance.mark('app-start');
 
-const host = window.chrome && window.chrome.webview;
+// The app's host (src-tauri/src/shim.js) gives the page a channel to it, the system it runs on and the address its files are served from.
+const SEAM = window.__seemd || null;
+const host = SEAM && SEAM.host;
 const MOCK = !host;
-const DOC = 'https://doc.seemd/';
+const OS = SEAM ? SEAM.platform : 'windows';
+const WIN = OS === 'windows', MAC = OS === 'macos';
+const SEP = WIN ? '\\' : '/';
+const DOC = SEAM ? SEAM.docRoot : 'https://doc.seemd/';
+document.documentElement.classList.add('os-' + OS);
+// View transitions have crashed WebKitGTK (Linux): there the page changes without them, as in an older browser.
+const VT = OS !== 'linux' && !!document.startViewTransition;
 const MAXP = 6;
 const PAD_TOP = 76;
 const $ = (s, r = document) => r.querySelector(s);
@@ -33,10 +41,13 @@ const store = {
 const LANGS = [['de', 'Deutsch'], ['en', 'English'], ['es', 'Español'], ['fr', 'Français'], ['it', 'Italiano'], ['nl', 'Nederlands'], ['pl', 'Polski'], ['pt', 'Português'],
   ['tr', 'Türkçe'], ['ru', 'Русский'], ['ar', 'العربية'], ['hi', 'हिन्दी'], ['zh-Hans', '简体中文'], ['zh-Hant', '繁體中文'], ['ja', '日本語'], ['ko', '한국어']];
 let lang = Object.assign({ code: 'it', pref: '', dict: null }, window.__seemdLang || {});
+// On a Mac the shortcuts are written the Mac way: Ctrl+B becomes ⌘B, Ctrl+Shift+O becomes ⇧⌘O (in every language).
+// Ctrl+wheel stays: zooming takes Control there too (or a pinch).
+const macKeys = s => s.replace(/(?<![\p{L}])(?:Ctrl|Strg)\+((?:Maiusc|Maj|Mayús|Shift|Umschalt)\+)?(?!rotellina|Mausrad|mouse|molette|rueda|roda|muiswiel|kółko|fare|колесо|عجلة|माउस|鼠标|滑鼠|マウス|마우스)/gu, (m, sh) => (sh ? '⇧' : '') + '⌘');
 function T(s) {
   let r = (lang.dict && lang.dict[s]) || s;
   if (arguments.length > 1) { const a = arguments; r = r.replace(/\{(\d)\}/g, (m, i) => a[+i + 1]); }
-  return r;
+  return MAC ? macKeys(r) : r;
 }
 const i18nOrig = new WeakMap(), i18nRoots = new Map();
 const I18N_ATTRS = ['title', 'aria-label', 'placeholder'];
@@ -85,7 +96,7 @@ const prefs = Object.assign({ theme: 'auto', size: 17, font: 'sans', width: 'nor
 let vtBusy = false;
 function vt(fn, kind, done) { // done: called when the animation is over (or at once, when there is none)
   // One transition at a time: a change during an animation is applied directly instead of cancelling the first.
-  if (vtBusy || !document.startViewTransition || reduced.matches || document.hidden) { fn(); if (done) done(); return Promise.resolve(); }
+  if (vtBusy || !VT || reduced.matches || document.hidden) { fn(); if (done) done(); return Promise.resolve(); }
   const cls = 'vt-' + (kind || 'layout');
   // The change itself must never wait on the animation: if no frame is produced (window covered, system busy)
   // the update runs anyway after a short grace period and the transition is dropped.
@@ -338,7 +349,7 @@ const PURIFY = {
   FORBID_TAGS: ['style', 'script', 'iframe', 'frame', 'frameset', 'object', 'embed', 'form', 'base', 'link', 'meta', 'noscript', 'template', 'textarea', 'select'],
   FORBID_ATTR: ['autofocus', 'srcset', 'formaction', 'ping'],
   // The sanitizer's default list of addresses plus Windows paths (C:\folder\file) and file: URLs, which resolveUrl turns into document URLs.
-  ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|file):|[a-z]:[\\/]|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
+  ALLOWED_URI_REGEXP: /^(?:(?:(?:f|ht)tps?|mailto|tel|callto|sms|cid|xmpp|matrix|file|doc):|[a-z]:[\\/]|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
   ALLOW_DATA_ATTR: false, // the app's buttons are found by data-* attributes: a document must not be able to carry one
   SANITIZE_DOM: false,
 };
@@ -553,7 +564,7 @@ function createPane() {
   const el = document.createElement('section');
   el.className = 'pane';
   el.innerHTML = '<div class="ph"><button class="ib ph-back" data-act="back" title="Indietro (Alt+←)">' + IC.back + '</button>' +
-    '<span class="ph-name" draggable="true" title="Trascina su un bordo di un altro documento per disporlo in griglia"></span>' +
+    '<span class="ph-name" title="Trascina su un bordo di un altro documento per disporlo in griglia"></span>' +
     '<button class="ib" data-act="detach" title="Sposta in una nuova finestra">' + IC.detach + '</button>' +
     '<button class="ib" data-act="closepane" title="Chiudi documento (Ctrl+W)">' + IC.close + '</button></div>' +
     '<div class="pane-body"><div class="scroll" tabindex="-1"><article class="md"></article></div></div>';
@@ -575,7 +586,8 @@ function createPane() {
 }
 const byId = id => panes.find(p => p.id === id) || null;
 const paneOf = node => { const el = node && node.closest && node.closest('.pane'); return el ? byId(el.dataset.id) : null; };
-const samePath = (a, b) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
+// Windows and macOS do not tell letter case apart in file names (by default); Linux does.
+const samePath = (a, b) => !!a && !!b && (OS === 'linux' ? a === b : a.toLowerCase() === b.toLowerCase());
 
 function layout() {
   const tops = new Map(panes.map(p => [p, [p.scroller.scrollTop, p.ed ? p.ed.ta.scrollTop : 0]]));
@@ -1019,6 +1031,7 @@ function docUrl(path) {
 }
 function pathFromDoc(u) {
   const segs = u.slice(DOC.length).split(/[?#]/)[0].split('/').filter(Boolean).map(s => { try { return decodeURIComponent(s); } catch (e) { return s; } });
+  if (!WIN) return '/' + segs.join('/');
   if (segs[0] === '~unc') return '\\\\' + segs.slice(1).join('\\');
   return segs.join('\\');
 }
@@ -1048,7 +1061,7 @@ function isSameDoc(p, noHash) {
   if (!p.path) return false;
   noHash = noHash.split('?')[0];
   if (MOCK) return noHash === p.path;
-  try { return decodeURIComponent(noHash).toLowerCase() === decodeURIComponent(docUrl(p.path)).toLowerCase(); } catch (e) { return false; }
+  try { return samePath(decodeURIComponent(noHash), decodeURIComponent(docUrl(p.path))); } catch (e) { return false; }
 }
 
 function scrollToHash(p, hash, instant) {
@@ -1128,16 +1141,18 @@ panesEl.addEventListener('click', e => {
   if (a) onLink(e, a);
 });
 panesEl.addEventListener('auxclick', e => { const a = e.target.closest('a[href]'); if (a && e.button === 1) onLink(e, a); });
+let statusLink = null; // the link whose address the status shows: a link removed under the pointer sends no mouseout
 panesEl.addEventListener('mouseover', e => {
   const a = e.target.closest('article a[href]');
-  if (!a) return;
+  if (!a) { if (statusLink) { statusLink = null; status(''); } return; }
   if (a.closest('.footnote-ref')) { showFnPop(a); return; }
+  statusLink = a;
   status(displayUrl(a));
 });
 panesEl.addEventListener('mouseout', e => {
   const a = e.target.closest('article a[href]');
   if (!a) return;
-  if (a.closest('.footnote-ref')) hideFnPop(260); else status('');
+  if (a.closest('.footnote-ref')) hideFnPop(260); else { statusLink = null; status(''); }
 });
 
 /* ----- footnote preview on hover ----- */
@@ -1304,37 +1319,50 @@ function clearDropMarks() {
   panes.forEach(x => x.el.removeAttribute('data-drop'));
   panesEl.removeAttribute('data-drop');
 }
-panesEl.addEventListener('dragstart', e => {
-  const n = e.target.closest && e.target.closest('.ph-name');
-  if (!n) return;
-  dragPane = paneOf(n);
-  e.dataTransfer.setData('text/x-seemd-pane', dragPane.id);
-  e.dataTransfer.effectAllowed = 'move';
-  body.classList.add('pane-dragging');
-});
-panesEl.addEventListener('dragover', e => {
-  if (!dragPane) return;
-  e.preventDefault();
+// Pointer events, not HTML drag and drop: the app's web view keeps drag and drop for files from the system.
+let dragFrom = null, dragMoved = false;
+function markDrop(x, y) {
   clearDropMarks();
   const pr = panesEl.getBoundingClientRect();
-  const edge = Math.min(e.clientX - pr.left, pr.right - e.clientX, e.clientY - pr.top, pr.bottom - e.clientY);
-  if (edge < 26 && panes.length > 2) { panesEl.dataset.drop = dropSide(pr, e.clientX, e.clientY, false); return; }
-  const p = paneOf(e.target);
+  const edge = Math.min(x - pr.left, pr.right - x, y - pr.top, pr.bottom - y);
+  if (edge < 26 && panes.length > 2) { panesEl.dataset.drop = dropSide(pr, x, y, false); return; }
+  const p = paneOf(document.elementFromPoint(x, y));
   if (!p || p === dragPane) return;
-  p.el.dataset.drop = dropSide(p.el.getBoundingClientRect(), e.clientX, e.clientY, true);
+  p.el.dataset.drop = dropSide(p.el.getBoundingClientRect(), x, y, true);
+}
+function endPaneDrag() {
+  dragFrom = null;
+  dragPane = null;
+  clearDropMarks();
+  body.classList.remove('pane-dragging');
+}
+panesEl.addEventListener('pointerdown', e => {
+  const n = e.button === 0 && e.target.closest && e.target.closest('.ph-name');
+  if (!n || panes.length < 2) return;
+  dragFrom = { p: paneOf(n), x: e.clientX, y: e.clientY, el: n, id: e.pointerId };
+  dragMoved = false;
 });
-panesEl.addEventListener('dragleave', e => { if (!panesEl.contains(e.relatedTarget)) clearDropMarks(); });
-panesEl.addEventListener('dragend', () => { dragPane = null; clearDropMarks(); body.classList.remove('pane-dragging'); });
-panesEl.addEventListener('drop', e => {
-  if (!dragPane) return;
-  e.preventDefault();
+addEventListener('pointermove', e => {
+  if (!dragFrom) return;
+  if (!dragPane) {
+    if (Math.hypot(e.clientX - dragFrom.x, e.clientY - dragFrom.y) < 6) return;
+    dragPane = dragFrom.p;
+    dragMoved = true;
+    try { dragFrom.el.setPointerCapture(dragFrom.id); } catch (err) { /* the pointer is gone */ }
+    body.classList.add('pane-dragging');
+  }
+  markDrop(e.clientX, e.clientY);
+});
+addEventListener('pointercancel', endPaneDrag);
+addEventListener('keydown', e => { if (e.key === 'Escape' && dragPane) endPaneDrag(); }, true);
+addEventListener('pointerup', e => {
+  if (!dragPane) { dragFrom = null; return; }
   const a = dragPane;
   const rootSide = panesEl.dataset.drop;
-  const b = paneOf(e.target);
+  const b = paneOf(document.elementFromPoint(e.clientX, e.clientY));
   const side = b ? b.el.dataset.drop : null;
-  clearDropMarks();
-  dragPane = null;
-  body.classList.remove('pane-dragging');
+  endPaneDrag();
+  setTimeout(() => { dragMoved = false; }, 0);
   if (rootSide) { vt(() => { removePane(a); insertPane(a, null, rootSide); layout(); }); return; }
   if (!b || b === a || !side) return;
   vt(() => {
@@ -1345,6 +1373,8 @@ panesEl.addEventListener('drop', e => {
     layout();
   });
 });
+// the click that ends a drag is not a click on the name
+addEventListener('click', e => { if (dragMoved) { dragMoved = false; e.stopPropagation(); e.preventDefault(); } }, true);
 
 /* ================= toc, progress ================= */
 
@@ -2407,7 +2437,7 @@ function revert(p) {
   render(p, true);
 }
 async function closeWindow() {
-  for (const p of panes.slice()) if (!(await ensureSaved(p))) return;
+  for (const p of panes.slice()) if (!(await ensureSaved(p))) { send({ t: 'stay' }); return; }
   send({ t: 'closeNow' });
 }
 
@@ -2659,7 +2689,7 @@ function switchTheme(apply, at) {
     root.classList.remove('vt-theme', 'no-trans');
   };
   root.classList.add('no-trans');
-  if (!at || vtBusy || !document.startViewTransition || reduced.matches || document.hidden) {
+  if (!at || vtBusy || !VT || reduced.matches || document.hidden) {
     update().then(() => setTimeout(end, 80)); // colours are final before transitions are allowed again
     return;
   }
@@ -3083,7 +3113,18 @@ const CMD = {
   reload: () => { const p = focused; if (p && p.path) send({ t: 'open', path: p.path, mode: 'replace', pane: p.id, tag: 'reload' }); },
   reveal: () => { if (focused && focused.path) send({ t: 'reveal', path: focused.path }); },
   copyPath: () => { if (focused && focused.path) navigator.clipboard.writeText(focused.path).then(() => toast(T('Percorso copiato'))); },
-  print: async () => { if (await prepPrint()) { window.print(); donePrint(); } },
+  print: async () => {
+    if (!(await prepPrint())) return;
+    if (!MAC) { window.print(); donePrint(); return; }
+    // WKWebView has no window.print(): the host opens the system's print sheet, which draws the page while it is open.
+    // The page goes back to its own colours at the first touch after the sheet.
+    send({ t: 'print' });
+    setTimeout(() => {
+      const back = () => { removeEventListener('pointerdown', back, true); removeEventListener('keydown', back, true); donePrint(); };
+      addEventListener('pointerdown', back, true);
+      addEventListener('keydown', back, true);
+    }, 400);
+  },
   pdf: async () => { if (await prepPrint()) { if (MOCK) { toast('(anteprima) qui si esporta il PDF'); donePrint(); } else send({ t: 'pdf', path: focused.path }); } },
   newDoc: () => send({ t: 'newFile', near: focused && focused.path ? focused.path : '' }),
   orient: () => vt(() => { rotateTree(tree); layout(); }),
@@ -3177,43 +3218,64 @@ function answerAsk(mode) {
 }
 $('#ask .choices').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) answerAsk(b.dataset.mode); });
 
-/* ================= file drag & drop from Explorer ================= */
+/* ================= file drag & drop from the system's file manager =================
+   In the app the system reports the drag (the host passes it on as dragNative, with the pointer in page pixels and
+   the files kept on its side); in a browser preview the page's own drag events do. */
 
-let dragDepth = 0;
-const isFiles = e => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
-addEventListener('dragenter', e => {
-  if (!isFiles(e)) return;
-  e.preventDefault();
-  if (++dragDepth === 1) {
-    closePops();
-    body.classList.toggle('can-insert', !!(focused && focused.editing));
-    $('#drop').classList.add('open');
+const dragZone = el => (el && el.closest && el.closest('.dz')) || null;
+function dragShow() {
+  closePops();
+  body.classList.toggle('can-insert', !!(focused && focused.editing));
+  $('#drop').classList.add('open');
+}
+function dragHover(z) { $$('.dz').forEach(x => x.classList.toggle('on', x === z)); }
+function dragHide() { $('#drop').classList.remove('open'); dragHover(null); }
+const dropMode = z => (body.classList.contains('empty') ? 'replace' : (z ? z.dataset.mode : 'split'));
+let nativeFiles = false; // the system's drag carries files (a drag of text or of a pane's name is the page's own)
+function onDragNative(m) {
+  if (m.phase === 'enter') nativeFiles = m.files > 0;
+  if (!nativeFiles) return;
+  if (m.phase === 'leave' || m.phase === 'drop') setTimeout(() => { nativeFiles = false; }, 0);
+  const z = m.phase === 'over' || m.phase === 'drop' ? dragZone(document.elementFromPoint(m.x, m.y)) : null;
+  if (m.phase === 'enter') { dragShow(); dragHover(dragZone(document.elementFromPoint(m.x, m.y))); }
+  else if (m.phase === 'over') dragHover(z);
+  else if (m.phase === 'leave') dragHide();
+  else if (m.phase === 'drop') {
+    dragHide();
+    const mode = dropMode(z);
+    if (mode === 'insert' && focused && focused.ed) send({ t: 'dropInsert', doc: focused.path, pane: focused.id });
+    else send({ t: 'drop', mode });
   }
-});
-addEventListener('dragleave', e => { if (!isFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; $('#drop').classList.remove('open'); } });
-addEventListener('dragover', e => {
-  if (!isFiles(e)) return;
-  e.preventDefault();
-  e.dataTransfer.dropEffect = 'copy';
-  const z = e.target.closest && e.target.closest('.dz');
-  $$('.dz').forEach(x => x.classList.toggle('on', x === z));
-});
-addEventListener('drop', e => {
-  if (!isFiles(e)) return;
-  e.preventDefault();
-  dragDepth = 0;
-  const z = e.target.closest && e.target.closest('.dz');
-  $('#drop').classList.remove('open');
-  $$('.dz').forEach(x => x.classList.remove('on'));
-  const mode = body.classList.contains('empty') ? 'replace' : (z ? z.dataset.mode : 'split');
-  if (mode === 'insert' && focused && focused.ed) {
-    if (host && host.postMessageWithAdditionalObjects) host.postMessageWithAdditionalObjects({ t: 'dropInsert', doc: focused.path, pane: focused.id }, e.dataTransfer.files);
-    else insertFiles({ pane: focused.id, items: Array.from(e.dataTransfer.files).map(f => ({ rel: f.name, name: f.name.replace(/\.[^.]+$/, ''), kind: /^image\//.test(f.type) ? 'image' : 'file' })) });
-    return;
-  }
-  if (host && host.postMessageWithAdditionalObjects) host.postMessageWithAdditionalObjects({ t: 'drop', mode }, e.dataTransfer.files);
-  else mockDrop(e.dataTransfer.files, mode);
-});
+}
+if (MOCK) {
+  let dragDepth = 0;
+  const isFiles = e => !!e.dataTransfer && Array.from(e.dataTransfer.types).includes('Files');
+  addEventListener('dragenter', e => {
+    if (!isFiles(e)) return;
+    e.preventDefault();
+    if (++dragDepth === 1) dragShow();
+  });
+  addEventListener('dragleave', e => { if (!isFiles(e)) return; if (--dragDepth <= 0) { dragDepth = 0; dragHide(); } });
+  addEventListener('dragover', e => {
+    if (!isFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
+    dragHover(dragZone(e.target));
+  });
+  addEventListener('drop', e => {
+    if (!isFiles(e)) return;
+    e.preventDefault();
+    dragDepth = 0;
+    const z = dragZone(e.target);
+    dragHide();
+    const mode = dropMode(z);
+    if (mode === 'insert' && focused && focused.ed) {
+      insertFiles({ pane: focused.id, items: Array.from(e.dataTransfer.files).map(f => ({ rel: f.name, name: f.name.replace(/\.[^.]+$/, ''), kind: /^image\//.test(f.type) ? 'image' : 'file' })) });
+      return;
+    }
+    mockDrop(e.dataTransfer.files, mode);
+  });
+}
 
 /* ================= misc ui ================= */
 
@@ -3263,7 +3325,7 @@ function shortDir(dir, max) {
   const parts = dir.split(/[\\/]/), tail = [];
   let len = parts[0].length + 2;
   for (let i = parts.length - 1; i > 0 && len + parts[i].length + 1 <= max; i--) { tail.unshift(parts[i]); len += parts[i].length + 1; }
-  return parts[0] + '\\…\\' + (tail.length ? tail.join('\\') : parts[parts.length - 1]);
+  return parts[0] + SEP + '…' + SEP + (tail.length ? tail.join(SEP) : parts[parts.length - 1]);
 }
 
 function flashPane(p) { p.el.classList.remove('flash'); void p.el.offsetWidth; p.el.classList.add('flash'); }
@@ -3366,6 +3428,7 @@ function receive(m) {
     case 'dir': onDir(m); break;
     case 'app': appState = m; syncAppOptions(); break;
     case 'ctx': onCtx(m.cmd); break;
+    case 'dragNative': onDragNative(m); break;
     case 'pdfDone':
       donePrint();
       if (m.ok) toast(T('PDF salvato')); else if (!m.cancelled) toast(T('Impossibile creare il PDF: {0}', m.error || T('errore sconosciuto')));

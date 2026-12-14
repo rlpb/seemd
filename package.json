@@ -1,0 +1,13 @@
+{
+  "name": "seemd",
+  "private": true,
+  "description": "Builds SeeMD: the page in web/ and the program in src-tauri/",
+  "scripts": {
+    "web": "node build/build-web.js",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1"
+  }
+}

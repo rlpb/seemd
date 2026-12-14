@@ -1191,3 +1191,9 @@ html.flat .md p.figure img { box-shadow: none; }
 html.flat :is(.seg button.on, .fmt .vseg button.on) { box-shadow: inset 0 0 0 1px var(--line2); }
 html.flat .overlay { background: rgba(0, 0, 0, .22); }
 html.flat #lightbox, html.flat #drop { -webkit-backdrop-filter: none; backdrop-filter: none; background: color-mix(in srgb, var(--bg) 94%, transparent); }
+
+/* ============ macOS ============ */
+/* The system's window buttons sit over the top left corner (the host keeps them): the bar leaves them room and does
+   not draw its own; the window's edges are the system's too. */
+.os-macos #bar { padding-left: 84px; }
+.os-macos #bar > .wc, .os-macos .edge { display: none; }

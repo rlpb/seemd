@@ -1,17 +1,14 @@
-# Produced by build.ps1 and package.ps1
+# Produced by the build (build/build-web.js, cargo, tauri)
 dist/
 release/
 web/vendor/
-build/obj/
-build/SeeMD.ico
-build/SeeMD-256.png
+src-tauri/target/
+src-tauri/gen/
 
-# Fetched by build/fetch-deps.ps1
-build/deps/node_modules/
-build/deps/wv2/
-build/deps/wv2.zip
+# Installed by npm (the page's libraries: build/deps; the build tools: the root package.json)
+node_modules/
 
-# Settings of a copy run as portable from the source folder
+# Settings of a build run as a portable copy (a "data" folder next to the program)
 data/
 
 .DS_Store
