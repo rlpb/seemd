@@ -4,11 +4,13 @@ Copyright 2026 rlpb
 This product includes software developed by rlpb
 (https://github.com/rlpb/seemd).
 
-SeeMD runs on Microsoft Edge WebView2, which is part of Windows and is not
-distributed as part of this product. Release packages include the WebView2 SDK
-files Microsoft.Web.WebView2.Core.dll and WebView2Loader.dll, and the JavaScript
-libraries listed in build/deps/package.json, each under its own licence; the
-full texts are in THIRD-PARTY-NOTICES.txt inside every release.
+SeeMD is built with Tauri and draws its pages with the system's web engine
+(Microsoft Edge WebView2 on Windows, WebKit on macOS and Linux), which is not
+distributed as part of this product, except in the Linux AppImage, which
+carries WebKitGTK. Release packages include the JavaScript libraries listed in
+build/deps/package.json and the Rust crates locked in src-tauri/Cargo.lock,
+each under its own licence; the full texts are in THIRD-PARTY-NOTICES.txt
+inside every release.
 
 The artwork in docs/hero.jpg and docs/social-preview.jpg, title included, was
 generated with Google Gemini and cropped by rlpb.
