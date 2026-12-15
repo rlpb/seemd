@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/hero.jpg" alt="SeeMD: un # che passo dopo passo diventa una pagina formattata" width="820">
+<img src="docs/hero.jpg" alt="SeeMD, un manifesto in stile Bauhaus: un grande # si scompone in quadrati e cerchi che compongono una pagina formattata" width="820">
 
 # SeeMD
 
