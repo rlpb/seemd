@@ -43,7 +43,8 @@ On Linux without a display, run the test as `xvfb-run -a node tests/smoke.js`.
     key in the settings folder.
   - `pdf.rs`: export as PDF with the system's own engine. `assoc.rs`: `--register` for the Windows portable copy.
 - **Version:** the first line of `VERSION`, repeated in `src-tauri/Cargo.toml` (the build refuses to run when they
-  differ). The `…` menu shows it. A release tag has to match it.
+  differ). The `…` menu shows it. Raising it on `main` is how a release is made: the release workflow sees a version
+  without a release, builds it and publishes it under the tag `v<version>`, which it creates on that commit.
 - **Packages:** `npm run build` makes the installers of the system it runs on. `node build/package.js <system>`
   gives them their release names in `release/`, and on Windows also packs the portable zip. The release workflow
   does this on Windows (x64 and Arm), macOS (one program for Apple silicon and Intel) and Linux (x86_64 and

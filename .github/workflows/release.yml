@@ -1,7 +1,11 @@
 name: Release
 
+# A release is made when main gets a VERSION that has no release yet: bumping VERSION (and src-tauri/Cargo.toml) is
+# the whole act of releasing. The tag v<VERSION> is created on that commit when the release is published. A pushed
+# tag, or a run started by hand for an existing tag, packages that tag instead.
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
     inputs:
@@ -13,27 +17,60 @@ on:
 permissions:
   contents: read
 
-env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
-
 concurrency:
   group: release-${{ github.event.inputs.tag || github.ref_name }}
   cancel-in-progress: false
 
 jobs:
+  # What to release, if anything: on a push to main, the version in VERSION when it has no release yet.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
+      ref: ${{ steps.plan.outputs.ref }}
+      go: ${{ steps.plan.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.inputs.tag || github.sha }}
+      - id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          version="v$(head -n1 VERSION | tr -d '\r ')"
+          if [ "$EVENT" = workflow_dispatch ]; then tag="$INPUT_TAG"; ref="$INPUT_TAG"
+          elif [ "$REF_TYPE" = tag ]; then tag="$GITHUB_REF_NAME"; ref="$GITHUB_REF_NAME"
+          else tag="$version"; ref="$GITHUB_SHA"
+          fi
+          # A tag that disagrees with VERSION would publish a program that reports one version and is downloaded as another.
+          if [ "$tag" != "$version" ]; then echo "::error::VERSION says $version but the tag is $tag"; exit 1; fi
+          go=true
+          if [ "$REF_TYPE" = branch ] && [ "$EVENT" = push ] && gh release view "$tag" --repo "$REPO" > /dev/null 2>&1; then
+            go=false
+            echo "$tag is already released: nothing to do"
+          fi
+          { echo "tag=$tag"; echo "ref=$ref"; echo "go=$go"; } >> "$GITHUB_OUTPUT"
+          echo "tag $tag, commit $ref, release: $go"
+
   # The same scans the push workflow runs, on the commit about to be published. A gate that publishes has to clear the
   # bar the gate that does not already clears, or the bar is decorative.
   guards:
+    needs: plan
+    if: needs.plan.outputs.go == 'true'
     uses: ./.github/workflows/guards.yml
     with:
-      ref: ${{ github.event.inputs.tag || github.ref_name }}
+      ref: ${{ needs.plan.outputs.ref }}
       # Same exclusions as ci.yml, for the same reason.
       language-excludes: "--exclude-dir=src --exclude-dir=samples --exclude=app.js --exclude=index.html --exclude=i18n.js"
 
   # Each system builds on its own kind of machine, so the smoke test runs the very program that is published.
   build:
     name: build and test (${{ matrix.system }})
-    needs: guards
+    needs: [plan, guards]
     strategy:
       fail-fast: true
       matrix:
@@ -61,7 +98,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.inputs.tag || github.ref_name }}
+          ref: ${{ needs.plan.outputs.ref }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -72,14 +109,6 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust-targets }}
-
-      # A tag that disagrees with VERSION publishes a program that reports one version and is downloaded as another.
-      - name: Tag matches VERSION
-        shell: bash
-        run: |
-          declared="v$(head -n1 VERSION | tr -d '\r ')"
-          if [ "$declared" != "$TAG" ]; then echo "::error::VERSION says $declared but the tag is $TAG"; exit 1; fi
-          echo "$declared matches the tag"
 
       - name: System libraries (Linux)
         if: runner.os == 'Linux'
@@ -136,7 +165,7 @@ jobs:
 
   publish:
     name: publish
-    needs: build
+    needs: [plan, build]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -168,10 +197,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
+          TAG: ${{ needs.plan.outputs.tag }}
+          TARGET: ${{ github.sha }}
         run: |
           if gh release view "$TAG" --repo "$REPO" > /dev/null 2>&1; then
             gh release upload "$TAG" release/* --repo "$REPO" --clobber
           else
             notes="Downloads for Windows, macOS and Linux: see [Download](https://github.com/$REPO#download) for which file to pick. What changed: [CHANGELOG.md](https://github.com/$REPO/blob/$TAG/CHANGELOG.md)."
-            gh release create "$TAG" release/* --repo "$REPO" --title "SeeMD ${TAG#v}" --notes "$notes"
+            # creates the tag on the commit that was built, if it does not exist yet
+            gh release create "$TAG" release/* --repo "$REPO" --target "$TARGET" --title "SeeMD ${TAG#v}" --notes "$notes"
           fi
