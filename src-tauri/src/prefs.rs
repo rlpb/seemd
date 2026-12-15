@@ -9,9 +9,8 @@ use std::sync::OnceLock;
 pub fn data_dir() -> &'static Path {
     static DIR: OnceLock<PathBuf> = OnceLock::new();
     DIR.get_or_init(|| {
-        let dir = custom_dir().unwrap_or_else(|| {
-            dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("SeeMD")
-        });
+        let dir =
+            custom_dir().unwrap_or_else(|| dirs::data_local_dir().unwrap_or_else(std::env::temp_dir).join("SeeMD"));
         let _ = fs::create_dir_all(&dir);
         dir
     })
@@ -48,20 +47,14 @@ pub struct Bounds {
     pub h: f64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Prefs {
-    pub lang: String, // "" = the language of the system
+    pub lang: String,           // "" = the language of the system
     pub bounds: Option<Bounds>, // logical pixels
     pub max: bool,
     pub dark: Option<bool>,
     pub bg: Option<String>, // #RRGGBB
-    pub resident: bool, // opt-in: nothing runs in the background unless the user asks for it
-}
-
-impl Default for Prefs {
-    fn default() -> Self {
-        Prefs { lang: String::new(), bounds: None, max: false, dark: None, bg: None, resident: false }
-    }
+    pub resident: bool,     // opt-in: nothing runs in the background unless the user asks for it
 }
 
 fn file() -> PathBuf {
@@ -98,7 +91,11 @@ impl Prefs {
     }
 
     pub fn save(&self) {
-        let b = self.bounds.clone().map(|b| format!("{},{},{},{}", b.x.round(), b.y.round(), b.w.round(), b.h.round())).unwrap_or_default();
+        let b = self
+            .bounds
+            .clone()
+            .map(|b| format!("{},{},{},{}", b.x.round(), b.y.round(), b.w.round(), b.h.round()))
+            .unwrap_or_default();
         let text = format!(
             "bounds={}\nmax={}\ndark={}\nbg={}\nresident={}\nlang={}\n",
             b,
@@ -118,7 +115,11 @@ impl Prefs {
                 return c;
             }
         }
-        if self.dark.unwrap_or(false) { (22, 22, 23) } else { (251, 251, 253) }
+        if self.dark.unwrap_or(false) {
+            (22, 22, 23)
+        } else {
+            (251, 251, 253)
+        }
     }
 }
 

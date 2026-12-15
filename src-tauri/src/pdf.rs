@@ -41,7 +41,9 @@ where
 mod platform {
     use super::Done;
     use std::path::Path;
-    use webview2_com::Microsoft::Web::WebView2::Win32::{ICoreWebView2Environment6, ICoreWebView2_7, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT};
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        ICoreWebView2Environment6, ICoreWebView2_7, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT,
+    };
     use webview2_com::PrintToPdfCompletedHandler;
     use windows::core::{Interface, HSTRING};
 
@@ -104,8 +106,8 @@ mod platform {
         let settings = gtk::PrintSettings::new();
         // GTK names its file printer in the language of the desktop
         settings.set_printer(&gtk::glib::dgettext(Some("gtk30"), "Print to File"));
-        settings.set(&gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
-        settings.set(&gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri.as_str()));
+        settings.set(gtk::PRINT_SETTINGS_OUTPUT_FILE_FORMAT, Some("pdf"));
+        settings.set(gtk::PRINT_SETTINGS_OUTPUT_URI, Some(uri.as_str()));
         let a4 = gtk::PaperSize::new(Some("iso_a4"));
         settings.set_paper_size(&a4);
         let setup = gtk::PageSetup::new();
@@ -141,7 +143,10 @@ mod platform {
     use super::Done;
     use objc2::runtime::{AnyObject, ProtocolObject};
     use objc2::AnyThread;
-    use objc2_app_kit::{NSPrintInfo, NSPrintInfoAttributeKey, NSPrintJobDisposition, NSPrintJobSavingURL, NSPrintSaveJob, NSPrintingPaginationMode, NSWindow};
+    use objc2_app_kit::{
+        NSPrintInfo, NSPrintInfoAttributeKey, NSPrintJobDisposition, NSPrintJobSavingURL, NSPrintSaveJob,
+        NSPrintingPaginationMode, NSWindow,
+    };
     use objc2_foundation::{NSMutableDictionary, NSSize, NSString, NSURL};
     use objc2_web_kit::WKWebView;
     use std::path::{Path, PathBuf};

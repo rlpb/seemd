@@ -15,9 +15,10 @@ pub const IMAGE_EXT: [&str; 8] = ["png", "jpg", "jpeg", "gif", "webp", "svg", "b
 /// A link in a document opens another program only for these plain document and media types; anything else is shown
 /// in the file manager instead.
 pub const SAFE_OPEN: [&str; 51] = [
-    "pdf", "txt", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "tex", "bib", "rtf", "epub", "png", "jpg",
-    "jpeg", "jfif", "gif", "webp", "avif", "svg", "bmp", "ico", "tif", "tiff", "heic", "mp3", "wav", "ogg", "flac", "m4a", "mp4",
-    "m4v", "mov", "mkv", "webm", "avi", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt", "ods", "odp", "html", "htm", "zip",
+    "pdf", "txt", "log", "csv", "tsv", "json", "xml", "yaml", "yml", "toml", "ini", "tex", "bib", "rtf", "epub", "png",
+    "jpg", "jpeg", "jfif", "gif", "webp", "avif", "svg", "bmp", "ico", "tif", "tiff", "heic", "mp3", "wav", "ogg",
+    "flac", "m4a", "mp4", "m4v", "mov", "mkv", "webm", "avi", "docx", "xlsx", "pptx", "doc", "xls", "ppt", "odt",
+    "ods", "odp", "html", "htm", "zip",
 ];
 
 pub fn ext(path: &Path) -> String {
@@ -296,7 +297,13 @@ pub fn insert_items(doc: &Path, files: &[PathBuf], errors: &mut Vec<String>) -> 
             }
         };
         let e = ext(f);
-        let kind = if IMAGE_EXT.contains(&e.as_str()) { "image" } else if is_markdown(f) { "md" } else { "file" };
+        let kind = if IMAGE_EXT.contains(&e.as_str()) {
+            "image"
+        } else if is_markdown(f) {
+            "md"
+        } else {
+            "file"
+        };
         items.push(json!({ "rel": rel, "name": stem(f), "kind": kind }));
     }
     items
@@ -319,7 +326,8 @@ pub fn save_image(doc: &Path, ext: &str, data: &[u8]) -> io::Result<String> {
 /// yyyyMMdd-HHmmss in local time, without pulling in a date library: the system's own clock through std is UTC only,
 /// so the local offset comes from the platform.
 fn chrono_like_stamp() -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let secs =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let t = secs + local_offset_seconds();
     let days = t.div_euclid(86400);
     let rem = t.rem_euclid(86400);
@@ -354,7 +362,8 @@ fn local_offset_seconds() -> i64 {
     let mut tzi = Tzi { bias: 0, rest: [0; 168] };
     let r = unsafe { GetTimeZoneInformation(&mut tzi) };
     // 2 = daylight time in force: the daylight bias sits at offset 168 in the structure
-    let daylight = if r == 2 { i32::from_ne_bytes([tzi.rest[164], tzi.rest[165], tzi.rest[166], tzi.rest[167]]) } else { 0 };
+    let daylight =
+        if r == 2 { i32::from_ne_bytes([tzi.rest[164], tzi.rest[165], tzi.rest[166], tzi.rest[167]]) } else { 0 };
     -((tzi.bias + daylight) as i64) * 60
 }
 
@@ -377,10 +386,15 @@ fn local_offset_seconds() -> i64 {
     extern "C" {
         fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
     }
-    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
+    let now =
+        std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0);
     let mut tm: Tm = unsafe { std::mem::zeroed() };
     let r = unsafe { localtime_r(&now, &mut tm) };
-    if r.is_null() { 0 } else { tm.tm_gmtoff as i64 }
+    if r.is_null() {
+        0
+    } else {
+        tm.tm_gmtoff as i64
+    }
 }
 
 // ---------- folder listing ----------
@@ -428,7 +442,9 @@ fn is_hidden(_: &fs::DirEntry) -> bool {
 
 // ---------- [[wiki link]] resolution: search the folders around the document, bounded in time ----------
 
-static NEARBY: Mutex<Option<(HashMap<PathBuf, PathBuf>, HashMap<PathBuf, Instant>)>> = Mutex::new(None);
+/// Files found by name, and when each folder was last searched.
+type Found = (HashMap<PathBuf, PathBuf>, HashMap<PathBuf, Instant>);
+static NEARBY: Mutex<Option<Found>> = Mutex::new(None);
 
 pub fn nearby(missing: &Path) -> Option<PathBuf> {
     {
@@ -480,7 +496,12 @@ pub fn nearby(missing: &Path) -> Option<PathBuf> {
         }
         root = r.parent().map(Path::to_path_buf);
     }
-    NEARBY.lock().unwrap().get_or_insert_with(Default::default).1.insert(missing.to_path_buf(), Instant::now() + Duration::from_secs(8));
+    NEARBY
+        .lock()
+        .unwrap()
+        .get_or_insert_with(Default::default)
+        .1
+        .insert(missing.to_path_buf(), Instant::now() + Duration::from_secs(8));
     None
 }
 

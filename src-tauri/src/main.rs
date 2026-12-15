@@ -52,7 +52,9 @@ fn main() {
             "--register" => associate = Some(true),
             "--unregister" => associate = Some(false),
             // the test hook (see app::start_debug_hooks): a folder through which a test drives the page
-            _ if a.starts_with("--snapshot-dir=") => std::env::set_var("SEEMD_SNAPSHOT_DIR", &a["--snapshot-dir=".len()..]),
+            _ if a.starts_with("--snapshot-dir=") => {
+                std::env::set_var("SEEMD_SNAPSHOT_DIR", &a["--snapshot-dir=".len()..])
+            }
             _ if a.starts_with("--") => {} // a switch of the system's (macOS adds -psn_..., a desktop may add others)
             _ if a.starts_with("-psn_") => {}
             _ => files.extend(file_arg(&a)),
@@ -77,8 +79,13 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_clipboard_manager::init())
-        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--background"])))
-        .register_uri_scheme_protocol(docurl::SCHEME, |ctx, req| app::serve_doc(ctx.webview_label(), &req.uri().to_string()))
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--background"]),
+        ))
+        .register_uri_scheme_protocol(docurl::SCHEME, |ctx, req| {
+            app::serve_doc(ctx.webview_label(), &req.uri().to_string())
+        })
         .invoke_handler(tauri::generate_handler![host])
         .setup(move |a| {
             let h = a.handle().clone();
@@ -133,9 +140,23 @@ fn main() {
                     // logical pixels) already report CSS pixels.
                     let scale = if cfg!(windows) { window.scale_factor().unwrap_or(1.0) } else { 1.0 };
                     match ev {
-                        DragDropEvent::Enter { paths, position } => app::on_drag_drop(label, "enter", position.x / scale, position.y / scale, Some(paths.clone())),
-                        DragDropEvent::Over { position } => app::on_drag_drop(label, "over", position.x / scale, position.y / scale, None),
-                        DragDropEvent::Drop { paths, position } => app::on_drag_drop(label, "drop", position.x / scale, position.y / scale, Some(paths.clone())),
+                        DragDropEvent::Enter { paths, position } => app::on_drag_drop(
+                            label,
+                            "enter",
+                            position.x / scale,
+                            position.y / scale,
+                            Some(paths.clone()),
+                        ),
+                        DragDropEvent::Over { position } => {
+                            app::on_drag_drop(label, "over", position.x / scale, position.y / scale, None)
+                        }
+                        DragDropEvent::Drop { paths, position } => app::on_drag_drop(
+                            label,
+                            "drop",
+                            position.x / scale,
+                            position.y / scale,
+                            Some(paths.clone()),
+                        ),
                         DragDropEvent::Leave => app::on_drag_drop(label, "leave", 0.0, 0.0, None),
                         _ => {}
                     }
@@ -161,7 +182,8 @@ fn main() {
         RunEvent::ExitRequested { api, code: None, .. } => api.prevent_exit(),
         #[cfg(target_os = "macos")]
         RunEvent::Opened { urls } => {
-            let lines: Vec<String> = urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
+            let lines: Vec<String> =
+                urls.iter().filter_map(|u| u.to_file_path().ok()).map(|p| p.to_string_lossy().to_string()).collect();
             if !lines.is_empty() {
                 app::later(move || app::incoming(lines));
             }

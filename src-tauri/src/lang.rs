@@ -5,7 +5,8 @@ use serde_json::{json, Map, Value};
 use std::sync::RwLock;
 use tauri::{AppHandle, Runtime};
 
-pub const CODES: [&str; 16] = ["it", "en", "es", "fr", "de", "pt", "nl", "pl", "tr", "ru", "ar", "hi", "zh-Hans", "zh-Hant", "ja", "ko"];
+pub const CODES: [&str; 16] =
+    ["it", "en", "es", "fr", "de", "pt", "nl", "pl", "tr", "ru", "ar", "hi", "zh-Hans", "zh-Hant", "ja", "ko"];
 
 struct State {
     code: String,
@@ -53,7 +54,8 @@ fn resolve(pref: &str) -> String {
         let tag = tag.split(['.', '@']).next().unwrap_or("").to_string(); // "it_IT.UTF-8" on Linux
         let lower = tag.to_ascii_lowercase();
         if lower.starts_with("zh") {
-            let trad = lower.contains("hant") || lower.ends_with("-tw") || lower.ends_with("-hk") || lower.ends_with("-mo");
+            let trad =
+                lower.contains("hant") || lower.ends_with("-tw") || lower.ends_with("-hk") || lower.ends_with("-mo");
             return if trad { "zh-Hant".into() } else { "zh-Hans".into() };
         }
         let primary = lower.split('-').next().unwrap_or("");

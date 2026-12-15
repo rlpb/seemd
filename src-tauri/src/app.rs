@@ -134,13 +134,19 @@ pub fn need_webview2(app: &Handle) {
     lang::load(app, &Prefs::load().lang);
     let _ = HANDLE.set(app.clone());
     app.dialog()
-        .message(format!("{}\n\n{}", tr("SeeMD ha bisogno di Microsoft Edge WebView2 Runtime."), tr("Vuoi aprire la pagina da cui scaricarlo?")))
+        .message(format!(
+            "{}\n\n{}",
+            tr("SeeMD ha bisogno di Microsoft Edge WebView2 Runtime."),
+            tr("Vuoi aprire la pagina da cui scaricarlo?")
+        ))
         .title("SeeMD")
         .kind(MessageDialogKind::Warning)
         .buttons(MessageDialogButtons::YesNo)
         .show(|yes| {
             if yes {
-                let _ = handle().opener().open_url("https://developer.microsoft.com/microsoft-edge/webview2/", None::<&str>);
+                let _ = handle()
+                    .opener()
+                    .open_url("https://developer.microsoft.com/microsoft-edge/webview2/", None::<&str>);
             }
             crate::ipc::release();
             handle().exit(0);
@@ -165,7 +171,12 @@ pub fn incoming(lines: Vec<String>) {
         return;
     }
     for f in files {
-        let owner = with(|s| s.order.iter().find(|l| s.wins.get(*l).map(|w| w.paths.iter().any(|p| files::same(p, &f))).unwrap_or(false)).cloned());
+        let owner = with(|s| {
+            s.order
+                .iter()
+                .find(|l| s.wins.get(*l).map(|w| w.paths.iter().any(|p| files::same(p, &f))).unwrap_or(false))
+                .cloned()
+        });
         if let Some(o) = owner {
             post(&o, json!({ "t": "focusDoc", "path": f }));
             bring_up(&o);
@@ -206,7 +217,13 @@ fn target_now() -> Option<String> {
 // ---------- windows ----------
 
 fn shim_script() -> String {
-    let platform = if cfg!(windows) { "windows" } else if cfg!(target_os = "macos") { "macos" } else { "linux" };
+    let platform = if cfg!(windows) {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
     include_str!("shim.js")
         .replace("__DOC_ROOT__", &serde_json::to_string(docurl::ROOT).unwrap())
         .replace("__PLATFORM__", &serde_json::to_string(platform).unwrap())
@@ -221,7 +238,9 @@ fn page_url() -> WebviewUrl {
 fn is_app_page(url: &tauri::Url) -> bool {
     let host_ok = match url.scheme() {
         "tauri" => url.host_str() == Some("localhost"),
-        "http" | "https" => url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost")),
+        "http" | "https" => {
+            url.host_str() == Some("tauri.localhost") || (cfg!(debug_assertions) && url.host_str() == Some("localhost"))
+        }
         _ => false,
     };
     host_ok && (url.path() == "/index.html" || url.path() == "/")
@@ -250,7 +269,11 @@ fn build_window(label: &str, bounds: &Bounds, spare: bool) -> Option<WebviewWind
     // The page draws its own title bar. On a Mac the system's window buttons stay, over the page's top left corner,
     // where the page leaves room for them; elsewhere the page draws them too.
     #[cfg(target_os = "macos")]
-    let builder = builder.decorations(true).title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true).traffic_light_position(LogicalPosition::new(18.0, 20.0));
+    let builder = builder
+        .decorations(true)
+        .title_bar_style(tauri::TitleBarStyle::Overlay)
+        .hidden_title(true)
+        .traffic_light_position(LogicalPosition::new(18.0, 20.0));
     #[cfg(not(target_os = "macos"))]
     let builder = builder.decorations(false).shadow(true);
     match builder.build() {
@@ -363,7 +386,12 @@ fn primary_work_area() -> (f64, f64, f64, f64) {
     if let Ok(Some(m)) = app.primary_monitor() {
         let sf = m.scale_factor();
         let wa = m.work_area();
-        return (wa.position.x as f64 / sf, wa.position.y as f64 / sf, wa.size.width as f64 / sf, wa.size.height as f64 / sf);
+        return (
+            wa.position.x as f64 / sf,
+            wa.position.y as f64 / sf,
+            wa.size.width as f64 / sf,
+            wa.size.height as f64 / sf,
+        );
     }
     (0.0, 0.0, 1280.0, 800.0)
 }
@@ -380,7 +408,7 @@ fn show_when_ready(label: &str) {
 
 pub fn show_now(label: &str) {
     let go = with(|s| {
-        let Some(w) = s.wins.get_mut(label) else { return None };
+        let w = s.wins.get_mut(label)?;
         if w.shown || w.spare {
             return None;
         }
@@ -444,7 +472,10 @@ pub fn ensure_spare() {
         }
         s.next += 1;
         let label = format!("w{}", s.next);
-        s.wins.insert(label.clone(), Win { spare: true, min: (340.0, 250.0), index: s.next as usize - 1, ..Default::default() });
+        s.wins.insert(
+            label.clone(),
+            Win { spare: true, min: (340.0, 250.0), index: s.next as usize - 1, ..Default::default() },
+        );
         s.spare = Some(label.clone());
         Some(label)
     });
@@ -485,7 +516,12 @@ pub fn show_tray(on: bool) {
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|_, e| {
-                    if let tauri::tray::TrayIconEvent::Click { button: tauri::tray::MouseButton::Left, button_state: tauri::tray::MouseButtonState::Up, .. } = e {
+                    if let tauri::tray::TrayIconEvent::Click {
+                        button: tauri::tray::MouseButton::Left,
+                        button_state: tauri::tray::MouseButtonState::Up,
+                        ..
+                    } = e
+                    {
                         later(|| {
                             let l = new_window(None, None, false);
                             bring_up(&l);
@@ -603,7 +639,7 @@ pub fn close_requested(label: &str) -> bool {
     }
     // remember where the window was, if it is the one a new window should follow
     let save = with(|s| {
-        let Some(w) = s.wins.get(label) else { return None };
+        let w = s.wins.get(label)?;
         if w.spare || !(s.order.len() == 1 || s.last_active.as_deref() == Some(label)) {
             return None;
         }
@@ -638,7 +674,14 @@ pub fn closed(label: &str) {
         if s.spare.as_deref() == Some(label) {
             s.spare = None;
         }
-        (spare, s.order.len(), s.quitting, s.quit_asked.map(|t| t.elapsed() < Duration::from_secs(120)).unwrap_or(false), s.prefs.resident, s.serving)
+        (
+            spare,
+            s.order.len(),
+            s.quitting,
+            s.quit_asked.map(|t| t.elapsed() < Duration::from_secs(120)).unwrap_or(false),
+            s.prefs.resident,
+            s.serving,
+        )
     });
     if was_spare {
         return;
@@ -688,7 +731,9 @@ fn toast(label: &str, text: String) {
 
 fn app_state() -> Value {
     let autostart = autostart_enabled();
-    with(|s| json!({ "t": "app", "resident": s.prefs.resident, "autostart": autostart, "windows": s.order.len(), "version": env!("CARGO_PKG_VERSION") }))
+    with(
+        |s| json!({ "t": "app", "resident": s.prefs.resident, "autostart": autostart, "windows": s.order.len(), "version": env!("CARGO_PKG_VERSION") }),
+    )
 }
 
 fn broadcast_state() {
@@ -732,10 +777,12 @@ pub fn on_focus(label: &str, focused: bool) {
 
 pub fn on_geometry(label: &str) {
     let Some(w) = win(label) else { return };
-    let normal = !w.is_maximized().unwrap_or(false) && !w.is_fullscreen().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
+    let normal =
+        !w.is_maximized().unwrap_or(false) && !w.is_fullscreen().unwrap_or(false) && !w.is_minimized().unwrap_or(false);
     if normal && w.is_visible().unwrap_or(false) {
         if let (Ok(p), Ok(sz), Ok(sf)) = (w.outer_position(), w.inner_size(), w.scale_factor()) {
-            let b = Bounds { x: p.x as f64 / sf, y: p.y as f64 / sf, w: sz.width as f64 / sf, h: sz.height as f64 / sf };
+            let b =
+                Bounds { x: p.x as f64 / sf, y: p.y as f64 / sf, w: sz.width as f64 / sf, h: sz.height as f64 / sf };
             with(|s| {
                 if let Some(win) = s.wins.get_mut(label) {
                     win.normal = Some(b);
@@ -864,13 +911,24 @@ pub fn on_message(label: &str, m: Value) {
         }
         "open" => {
             if let Some(p) = path_of(&m, "path") {
-                open_file(label, &p, str_of(&m, "mode").unwrap_or("replace"), str_of(&m, "pane"), str_of(&m, "hash"), str_of(&m, "tag"));
+                open_file(
+                    label,
+                    &p,
+                    str_of(&m, "mode").unwrap_or("replace"),
+                    str_of(&m, "pane"),
+                    str_of(&m, "hash"),
+                    str_of(&m, "tag"),
+                );
             }
         }
         "link" => link(label, str_of(&m, "url").unwrap_or(""), str_of(&m, "mode"), str_of(&m, "pane")),
         "dialog" => open_dialog(label, str_of(&m, "mode").unwrap_or("replace")),
         "watch" => {
-            let list: Vec<PathBuf> = m.get("paths").and_then(Value::as_array).map(|a| a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(PathBuf::from).collect()).unwrap_or_default();
+            let list: Vec<PathBuf> = m
+                .get("paths")
+                .and_then(Value::as_array)
+                .map(|a| a.iter().filter_map(Value::as_str).filter(|s| !s.is_empty()).map(PathBuf::from).collect())
+                .unwrap_or_default();
             set_watched(label, list);
         }
         "detach" => {
@@ -915,7 +973,13 @@ pub fn on_message(label: &str, m: Value) {
                     skipped.push(files::name(&p));
                     continue;
                 }
-                let md = if first { mode.as_str() } else if mode == "window" { "window" } else { "split" };
+                let md = if first {
+                    mode.as_str()
+                } else if mode == "window" {
+                    "window"
+                } else {
+                    "split"
+                };
                 open_file(label, &p, md, None, None, None);
                 first = false;
             }
@@ -937,12 +1001,21 @@ pub fn on_message(label: &str, m: Value) {
                 }
             });
             let r = files::save_text(&p, text);
-            post(label, json!({ "t": "saved", "path": p, "id": str_of(&m, "id"), "ok": r.is_ok(), "error": r.err().map(|e| e.to_string()) }));
+            post(
+                label,
+                json!({ "t": "saved", "path": p, "id": str_of(&m, "id"), "ok": r.is_ok(), "error": r.err().map(|e| e.to_string()) }),
+            );
         }
         "saveImage" => {
             let (Some(doc), Some(data)) = (path_of(&m, "doc"), str_of(&m, "data")) else { return };
-            match base64_decode(data).ok_or_else(|| std::io::Error::other("base64")).and_then(|b| files::save_image(&doc, str_of(&m, "ext").unwrap_or("png"), &b)) {
-                Ok(rel) => post(label, json!({ "t": "insertFiles", "pane": str_of(&m, "pane"), "items": [{ "rel": rel, "name": "immagine", "kind": "image" }] })),
+            match base64_decode(data)
+                .ok_or_else(|| std::io::Error::other("base64"))
+                .and_then(|b| files::save_image(&doc, str_of(&m, "ext").unwrap_or("png"), &b))
+            {
+                Ok(rel) => post(
+                    label,
+                    json!({ "t": "insertFiles", "pane": str_of(&m, "pane"), "items": [{ "rel": rel, "name": "immagine", "kind": "image" }] }),
+                ),
                 Err(e) => toast(label, trf("Impossibile salvare l’immagine: {0}", &[&e.to_string()])),
             }
         }
@@ -995,10 +1068,15 @@ pub fn on_message(label: &str, m: Value) {
             });
             if let Some(w) = &w {
                 // what the layout needs, but never more than the screen offers
-                let (aw, ah) = w.current_monitor().ok().flatten().map(|mo| {
-                    let sf = mo.scale_factor();
-                    (mo.work_area().size.width as f64 / sf, mo.work_area().size.height as f64 / sf)
-                }).unwrap_or((w_css, h_css));
+                let (aw, ah) = w
+                    .current_monitor()
+                    .ok()
+                    .flatten()
+                    .map(|mo| {
+                        let sf = mo.scale_factor();
+                        (mo.work_area().size.width as f64 / sf, mo.work_area().size.height as f64 / sf)
+                    })
+                    .unwrap_or((w_css, h_css));
                 let _ = w.set_min_size(Some(LogicalSize::new(w_css.min(aw), h_css.min(ah))));
             }
         }
@@ -1009,7 +1087,8 @@ pub fn on_message(label: &str, m: Value) {
         "lang" => set_lang(str_of(&m, "v").unwrap_or("")),
         "ctxmenu" => context_menu(label, &m),
         "dbgout" => {
-            if let (Some(dir), Some(n), Some(r)) = (snapshot_dir(), m.get("n").and_then(Value::as_u64), str_of(&m, "r")) {
+            if let (Some(dir), Some(n), Some(r)) = (snapshot_dir(), m.get("n").and_then(Value::as_u64), str_of(&m, "r"))
+            {
                 let _ = std::fs::write(dir.join(format!("cmd-{}.out", n)), r);
             }
         }
@@ -1082,7 +1161,13 @@ pub fn open_file(label: &str, path: &Path, mode: &str, pane: Option<&str>, hash:
 }
 
 fn merge_into(label: &str) {
-    let others: Vec<(String, Vec<PathBuf>)> = with(|s| s.order.iter().filter(|l| *l != label).map(|l| (l.clone(), s.wins.get(l).map(|w| w.paths.clone()).unwrap_or_default())).collect());
+    let others: Vec<(String, Vec<PathBuf>)> = with(|s| {
+        s.order
+            .iter()
+            .filter(|l| *l != label)
+            .map(|l| (l.clone(), s.wins.get(l).map(|w| w.paths.clone()).unwrap_or_default()))
+            .collect()
+    });
     for (l, paths) in others {
         for p in paths {
             open_file(label, &p, "split", None, None, None);
@@ -1100,7 +1185,10 @@ fn link(label: &str, url: &str, mode: Option<&str>, pane: Option<&str>) {
     if let Some(mut path) = docurl::from(url) {
         let wiki = url.contains("?wiki");
         if !net_ok(label, &path) {
-            toast(label, trf("Per sicurezza un documento non può aprire percorsi di rete: {0}", &[&path.to_string_lossy()]));
+            toast(
+                label,
+                trf("Per sicurezza un documento non può aprire percorsi di rete: {0}", &[&path.to_string_lossy()]),
+            );
             return;
         }
         if path.is_dir() {
@@ -1118,7 +1206,11 @@ fn link(label: &str, url: &str, mode: Option<&str>, pane: Option<&str>) {
             match if wiki { files::nearby(&path) } else { None } {
                 Some(found) => path = found,
                 None => {
-                    let msg = if wiki { trf("Nota non trovata: {0}", &[&files::stem(&path)]) } else { trf("File non trovato: {0}", &[&path.to_string_lossy()]) };
+                    let msg = if wiki {
+                        trf("Nota non trovata: {0}", &[&files::stem(&path)])
+                    } else {
+                        trf("File non trovato: {0}", &[&path.to_string_lossy()])
+                    };
                     toast(label, msg);
                     return;
                 }
@@ -1227,7 +1319,11 @@ fn pick_file(label: &str, doc: Option<PathBuf>, pane: Option<String>) {
 
 fn new_file(label: &str, near: Option<PathBuf>) {
     let l = label.to_string();
-    let dir = near.as_ref().filter(|p| p.is_absolute()).and_then(|p| p.parent().map(Path::to_path_buf)).or_else(dirs::document_dir);
+    let dir = near
+        .as_ref()
+        .filter(|p| p.is_absolute())
+        .and_then(|p| p.parent().map(Path::to_path_buf))
+        .or_else(dirs::document_dir);
     let mut d = handle()
         .dialog()
         .file()
@@ -1570,7 +1666,13 @@ fn start_debug_hooks(label: &str) {
             pos.map(|p| p.y).unwrap_or(0),
             size.map(|s| s.width).unwrap_or(0),
             size.map(|s| s.height).unwrap_or(0),
-            if w.is_minimized().unwrap_or(false) { "Minimized" } else if w.is_maximized().unwrap_or(false) { "Maximized" } else { "Normal" },
+            if w.is_minimized().unwrap_or(false) {
+                "Minimized"
+            } else if w.is_maximized().unwrap_or(false) {
+                "Maximized"
+            } else {
+                "Normal"
+            },
             w.is_fullscreen().unwrap_or(false)
         );
         let _ = std::fs::write(dir.join(format!("window-{}.txt", n)), text);

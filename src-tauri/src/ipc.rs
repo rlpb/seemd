@@ -22,7 +22,11 @@ fn lock_file() -> PathBuf {
 pub fn send(lines: &[String]) -> bool {
     let Ok(text) = fs::read_to_string(lock_file()) else { return false };
     let mut it = text.lines();
-    let (Some(port), Some(key), Some(proof)) = (it.next().and_then(|p| p.trim().parse::<u16>().ok()), it.next(), it.next()) else { return false };
+    let (Some(port), Some(key), Some(proof)) =
+        (it.next().and_then(|p| p.trim().parse::<u16>().ok()), it.next(), it.next())
+    else {
+        return false;
+    };
     let addr = SocketAddr::from((Ipv4Addr::LOCALHOST, port));
     let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(1500)) else { return false };
     let _ = s.set_write_timeout(Some(Duration::from_secs(3)));
@@ -107,7 +111,9 @@ fn random_key() -> String {
     let mut out = String::new();
     for _ in 0..2 {
         let mut h = RandomState::new().build_hasher();
-        h.write_u128(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0));
+        h.write_u128(
+            std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0),
+        );
         out.push_str(&format!("{:016x}", h.finish()));
     }
     out

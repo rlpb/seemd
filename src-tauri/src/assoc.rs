@@ -40,7 +40,9 @@ pub fn register() -> io::Result<()> {
         if k.get_value::<String, _>("").map(|v| v.is_empty()).unwrap_or(true) {
             k.set_value("", &PROG_ID)?;
         }
-        k.create_subkey("OpenWithProgids")?.0.set_raw_value(PROG_ID, &RegValue { bytes: Vec::new().into(), vtype: RegType::REG_NONE })?;
+        k.create_subkey("OpenWithProgids")?
+            .0
+            .set_raw_value(PROG_ID, &RegValue { bytes: Vec::new().into(), vtype: RegType::REG_NONE })?;
     }
 
     let (cap, _) = hkcu.create_subkey(r"Software\SeeMD\Capabilities")?;
