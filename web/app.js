@@ -18,6 +18,8 @@ const MAXP = 6;
 const PAD_TOP = 76;
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+// The menu names the system's file manager (the markup has the Windows name; texts are translated from these).
+if (!WIN) $$('[data-cmd="reveal"] span').forEach(s => { s.textContent = MAC ? 'Mostra nel Finder' : 'Mostra nella cartella'; });
 const root = document.documentElement;
 const body = document.body;
 const RESERVED = new Set($$('[id]').map(e => e.id)); // ids of the app's own elements: a document may not reuse them
