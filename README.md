@@ -31,8 +31,8 @@ a few hundred megabytes and still draws LaTeX and Mermaid as plain text.
 
 SeeMD is a reader first. Double-click a Markdown file and it opens in about a second, with formulas, diagrams and
 syntax highlighting drawn, in a borderless window whose toolbar appears only when the mouse moves. When you need to
-change something, the editor is one shortcut away, with a live preview next to it. The program itself is about 8 MB:
-it draws with the web engine your system already has.
+change something, the editor is one shortcut away, with a live preview next to it. The download is a few megabytes:
+SeeMD draws with the web engine your system already has.
 
 ## See it
 

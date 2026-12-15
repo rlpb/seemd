@@ -22,14 +22,14 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            program: src-tauri/target/release/SeeMD.exe
+            bundle: nsis
           - name: macOS
             os: macos-latest
-            program: src-tauri/target/release/seemd
+            bundle: app
           - name: Linux
             # The oldest supported Ubuntu: what is built here runs on it and on everything newer.
             os: ubuntu-22.04
-            program: src-tauri/target/release/seemd
+            bundle: deb
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
@@ -64,22 +64,53 @@ jobs:
       - name: Build the page
         run: node build/build-web.js --strict
 
+      - name: Rust formatting
+        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+
+      - name: Lints
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --locked --all-targets -- -D warnings
+
       - name: Unit tests
         run: cargo test --manifest-path src-tauri/Cargo.toml --locked
 
-      - name: Build the program
-        run: npx tauri build --no-bundle --ci
+      - name: Build the program and its package
+        run: npx tauri build --ci --bundles ${{ matrix.bundle }}
 
-      # Starts the real program, opens the samples and a hostile document, edits and saves, and fails on any broken check.
-      - name: Smoke test
-        if: runner.os != 'Linux'
-        run: node tests/smoke.js ${{ matrix.program }}
-      - name: Smoke test (virtual display)
+      # The smoke test starts the real program, opens the samples and a hostile document, edits and saves, exports a
+      # PDF and fails on any broken check. It runs on the program as a user gets it: installed from the package.
+      - name: Install, test, uninstall (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $exe = Join-Path $env:LOCALAPPDATA 'SeeMD\SeeMD.exe'
+          if (-not (Test-Path $exe)) { Write-Output "::error::the installer did not put SeeMD.exe in $(Split-Path $exe)"; exit 1 }
+          node tests/smoke.js $exe
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          # the uninstaller copies itself away and returns at once: wait for it to finish
+          Start-Process (Join-Path (Split-Path $exe) 'uninstall.exe') -ArgumentList '/S' -Wait
+          for ($i = 0; $i -lt 60 -and (Test-Path $exe); $i++) { Start-Sleep 1 }
+          if (Test-Path $exe) { Write-Output '::error::SeeMD.exe is still there after uninstalling'; exit 1 }
+          Write-Output 'installed, tested and uninstalled'
+
+      - name: Test the app (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cp -R src-tauri/target/release/bundle/macos/SeeMD.app "$RUNNER_TEMP/"
+          codesign --verify --deep --strict "$RUNNER_TEMP/SeeMD.app"
+          node tests/smoke.js "$RUNNER_TEMP/SeeMD.app/Contents/MacOS/seemd"
+
+      - name: Install, test, uninstall (Linux)
         if: runner.os == 'Linux'
         env:
           # no GPU on the runner: WebKitGTK draws in software
           WEBKIT_DISABLE_DMABUF_RENDERER: 1
-        run: xvfb-run -a -s "-screen 0 1600x1000x24" node tests/smoke.js ${{ matrix.program }}
+        run: |
+          sudo apt-get install -y ./src-tauri/target/release/bundle/deb/*.deb
+          xvfb-run -a -s "-screen 0 1600x1000x24" node tests/smoke.js /usr/bin/seemd
+          sudo apt-get remove -y seemd
+          test ! -e /usr/bin/seemd
 
   # The scans that every repository of mine runs, kept in one callable file so that improving one of them is a single
   # edit copied across all of them. release.yml calls the same one.

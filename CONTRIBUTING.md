@@ -60,7 +60,10 @@ On Linux without a display, run the test as `xvfb-run -a node tests/smoke.js`.
   KaTeX and Mermaid, opens a hostile document and checks that nothing in it runs, edits and saves a file, changes it
   from outside, exports a PDF, follows a link to a program (it must be shown, not run), opens a second window, hands
   a file over from a second launch and quits. CI runs it on Windows, macOS and Linux on every
-  push and before every release.
+  push, on the program installed from its package (the Windows installer, the macOS app, the Debian package), and
+  before every release on each program published.
+- CI also fails on unformatted Rust (`cargo fmt --check`) and on any Clippy warning
+  (`cargo clippy --all-targets -- -D warnings`): run both before a pull request.
 - It sets `SEEMD_DATA` to a throw-away profile and stops only the instance it started. Never start the program in a
   test without `SEEMD_DATA`: it would use your real settings.
 - `seemd --snapshot-dir=<dir>` runs any script dropped there as `cmd-0.js` inside the page and writes the result to

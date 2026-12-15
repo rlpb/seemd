@@ -32,7 +32,7 @@ Electron che pesa qualche centinaio di megabyte e mostra comunque LaTeX e Mermai
 SeeMD nasce come lettore. Fai doppio clic su un file Markdown e si apre in circa un secondo, con formule, diagrammi ed
 evidenziazione del codice già disegnati, in una finestra senza bordi la cui barra compare solo quando muovi il mouse.
 Quando serve modificare qualcosa, l'editor è a una scorciatoia di distanza, con l'anteprima dal vivo accanto. Il
-programma pesa circa 8 MB: disegna con il motore web che il tuo sistema ha già.
+download pesa pochi megabyte: SeeMD disegna con il motore web che il tuo sistema ha già.
 
 ## Guardalo
 
